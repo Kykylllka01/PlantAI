@@ -1,0 +1,204 @@
+[
+  {
+    "name": "Монстера",
+    "kind": "identify",
+    "image": "../../shared/photos/monstera-deliciosa.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "monstera-deliciosa"
+  },
+  {
+    "name": "Сансевиерия",
+    "kind": "identify",
+    "image": "../../shared/photos/dracaena-trifasciata.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "dracaena-trifasciata"
+  },
+  {
+    "name": "Драцена с узкими листьями",
+    "kind": "identify",
+    "image": "../../shared/photos/dracaena-marginata.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "dracaena-marginata"
+  },
+  {
+    "name": "Монстера без явного симптома для диагностики",
+    "kind": "diagnose",
+    "speciesId": "monstera-deliciosa",
+    "image": "../../shared/photos/monstera-deliciosa.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ]
+  },
+  {
+    "name": "Паутина и увядание на фото без описания",
+    "kind": "diagnose",
+    "image": "spider-mite-effects.jpg",
+    "expectedStatuses": [
+      "result",
+      "clarify"
+    ],
+    "expectedId": "webbing",
+    "allowedIds": [
+      "webbing",
+      "wilting",
+      "yellow-leaves"
+    ]
+  },
+  {
+    "name": "Паутина и увядание после уточнения",
+    "kind": "diagnose",
+    "image": "spider-mite-effects.jpg",
+    "answers": [
+      "На листьях мелкая паутина и светлые точки."
+    ],
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "webbing",
+    "allowedIds": [
+      "webbing",
+      "wilting",
+      "yellow-leaves"
+    ]
+  },
+  {
+    "name": "Смазанный кадр",
+    "kind": "identify",
+    "image": "blurred-plant.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ]
+  },
+  {
+    "name": "Фикус каучуконосный",
+    "kind": "identify",
+    "image": "../../shared/photos/ficus-elastica.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "ficus-elastica"
+  },
+  {
+    "name": "Замиокулькас замиелистный",
+    "kind": "identify",
+    "image": "../../shared/photos/zamioculcas-zamiifolia.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "zamioculcas-zamiifolia"
+  },
+  {
+    "name": "Эпипремнум золотистый",
+    "kind": "identify",
+    "image": "../../shared/photos/epipremnum-aureum.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "epipremnum-aureum"
+  },
+  {
+    "name": "Хлорофитум хохлатый",
+    "kind": "identify",
+    "image": "../../shared/photos/chlorophytum-comosum.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "chlorophytum-comosum"
+  },
+  {
+    "name": "Спатифиллум Уоллиса",
+    "kind": "identify",
+    "image": "../../shared/photos/spathiphyllum-wallisii.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "spathiphyllum-wallisii"
+  },
+  {
+    "name": "Алоэ вера",
+    "kind": "identify",
+    "image": "../../shared/photos/aloe-vera.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "aloe-vera"
+  },
+  {
+    "name": "Толстянка овальная",
+    "kind": "identify",
+    "image": "../../shared/photos/crassula-ovata.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "crassula-ovata"
+  },
+  {
+    "name": "Узамбарская фиалка",
+    "kind": "identify",
+    "image": "../../shared/photos/streptocarpus-ionanthus.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "streptocarpus-ionanthus"
+  },
+  {
+    "name": "Каланхоэ Блоссфельда",
+    "kind": "identify",
+    "image": "../../shared/photos/kalanchoe-blossfeldiana.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "kalanchoe-blossfeldiana"
+  },
+  {
+    "name": "Пустая мишень для проверки цвета",
+    "kind": "identify",
+    "image": "color-chart.jpg",
+    "expectedStatuses": [
+      "unknown"
+    ]
+  },
+  {
+    "name": "Поиск симптомов на мишени",
+    "kind": "diagnose",
+    "image": "color-chart.jpg",
+    "expectedStatuses": [
+      "unknown"
+    ]
+  },
+  {
+    "name": "Подсолнечник вне каталога",
+    "kind": "identify",
+    "image": "sunflower.jpg",
+    "expectedStatuses": [
+      "unknown"
+    ]
+  },
+  {
+    "name": "Фикус с естественной пёстрой окраской",
+    "kind": "diagnose",
+    "image": "variegated-ficus.jpg",
+    "speciesId": "ficus-elastica",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ]
+  },
+  {
+    "name": "Пёстрый фикус на независимом снимке",
+    "kind": "identify",
+    "image": "variegated-ficus.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "ficus-elastica"
+  }
+]

@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.PlantAI" parent="Theme.PlantAI.Base">
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">#EEF3EC</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_leaf</item>
+    </style>
+</resources>

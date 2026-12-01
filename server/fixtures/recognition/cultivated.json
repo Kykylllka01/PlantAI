@@ -1,0 +1,586 @@
+[
+  {
+    "name": "Monstera deliciosa · iNat 82291810",
+    "kind": "identify",
+    "image": "inat-135050254.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "monstera-deliciosa",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/82291810",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/135050254/large.jpg",
+      "attribution": "(c) Robert Taylor, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Monstera deliciosa · iNat 365114329",
+    "kind": "identify",
+    "image": "inat-666581995.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "monstera-deliciosa",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/365114329",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/666581995/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Ficus elastica · iNat 363443176",
+    "kind": "identify",
+    "image": "inat-663425016.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "ficus-elastica",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/363443176",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/663425016/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Ficus elastica · iNat 1173962",
+    "kind": "identify",
+    "image": "inat-1481351.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "ficus-elastica",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/1173962",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/1481351/large.JPG",
+      "attribution": "(c) Lisa Bennett, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Sansevieria trifasciata · iNat 381472573",
+    "kind": "identify",
+    "image": "inat-698006029.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "dracaena-trifasciata",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/381472573",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/698006029/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Sansevieria trifasciata · iNat 265912972",
+    "kind": "identify",
+    "image": "inat-477718195.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "dracaena-trifasciata",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/265912972",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/477718195/large.jpg",
+      "attribution": "(c) Roman A. Lagazyuk (Роман А. Лагазюк), some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Zamioculcas zamiifolia · iNat 14606003",
+    "kind": "identify",
+    "image": "inat-21774503.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "zamioculcas-zamiifolia",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/14606003",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/21774503/large.jpeg",
+      "attribution": "(c) Gianni Del Bufalo bygdb, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Zamioculcas zamiifolia · iNat 61978887",
+    "kind": "identify",
+    "image": "inat-99330766.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "zamioculcas-zamiifolia",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/61978887",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/99330766/large.jpg",
+      "attribution": "(c) Andrew GottWorth, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Epipremnum aureum · iNat 50351667",
+    "kind": "identify",
+    "image": "inat-79952663.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "epipremnum-aureum",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/50351667",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/79952663/large.jpeg",
+      "attribution": "(c) Ben Machado, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Epipremnum aureum · iNat 37312827",
+    "kind": "identify",
+    "image": "inat-59128525.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "epipremnum-aureum",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/37312827",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/59128525/large.jpeg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "casual",
+      "agreementCount": 3,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Chlorophytum comosum · iNat 314665453",
+    "kind": "identify",
+    "image": "inat-568350123.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "chlorophytum-comosum",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/314665453",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/568350123/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Chlorophytum comosum · iNat 77271296",
+    "kind": "identify",
+    "image": "inat-126365666.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "chlorophytum-comosum",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/77271296",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/126365666/large.jpeg",
+      "attribution": "(c) Gianni Del Bufalo bygdb, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Spathiphyllum wallisii · iNat 19351905",
+    "kind": "identify",
+    "image": "inat-29757892.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "spathiphyllum-wallisii",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/19351905",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/29757892/large.jpeg",
+      "attribution": "(c) Jagdish Supekar, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Spathiphyllum wallisii · iNat 21728441",
+    "kind": "identify",
+    "image": "inat-33648441.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "spathiphyllum-wallisii",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/21728441",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/33648441/large.jpeg",
+      "attribution": "(c) Greg III Espera, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Aloe vera · iNat 282091044",
+    "kind": "identify",
+    "image": "inat-506783108.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "aloe-vera",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/282091044",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/506783108/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Aloe vera · iNat 170230241",
+    "kind": "identify",
+    "image": "inat-295223934.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "aloe-vera",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/170230241",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/295223934/large.jpg",
+      "attribution": "(c) Zac Peterson, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Crassula ovata · iNat 136936972",
+    "kind": "identify",
+    "image": "inat-233784103.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "crassula-ovata",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/136936972",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/233784103/large.jpeg",
+      "attribution": "(c) Jacek Pietruszewski, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 4,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Crassula ovata · iNat 351256558",
+    "kind": "identify",
+    "image": "inat-640968440.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "crassula-ovata",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/351256558",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/640968440/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Dracaena reflexa angustifolia · iNat 113310252",
+    "kind": "identify",
+    "image": "inat-191461279.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "dracaena-marginata",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/113310252",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/191461279/large.jpeg",
+      "attribution": "(c) Greg III Espera, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Dracaena reflexa angustifolia · iNat 108313510",
+    "kind": "identify",
+    "image": "inat-182340595.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "dracaena-marginata",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/108313510",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/182340595/large.jpeg",
+      "attribution": "(c) Douglas Caro Lopez, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 3,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Streptocarpus ionanthus · iNat 18538297",
+    "kind": "identify",
+    "image": "inat-28359649.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "streptocarpus-ionanthus",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/18538297",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/28359649/large.jpeg",
+      "attribution": "(c) Gianni Del Bufalo bygdb, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Streptocarpus ionanthus · iNat 91861619",
+    "kind": "identify",
+    "image": "inat-152014365.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "streptocarpus-ionanthus",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/91861619",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/152014365/large.jpeg",
+      "attribution": "(c) Alejandro Alfredo Aguirre, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Kalanchoe blossfeldiana · iNat 65923806",
+    "kind": "identify",
+    "image": "inat-106185966.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "kalanchoe-blossfeldiana",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/65923806",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/106185966/large.jpg",
+      "attribution": "(c) Antonio W. Salas, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 3,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Kalanchoe blossfeldiana · iNat 69855521",
+    "kind": "identify",
+    "image": "inat-113449252.jpg",
+    "expectedStatuses": [
+      "result"
+    ],
+    "expectedId": "kalanchoe-blossfeldiana",
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/69855521",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/113449252/large.jpeg",
+      "attribution": "(c) Gianni Del Bufalo bygdb, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Monstera adansonii · iNat 61614540",
+    "kind": "identify",
+    "image": "inat-98604745.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/61614540",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/98604745/large.jpg",
+      "attribution": "(c) Diogo Luiz, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Philodendron hederaceum · iNat 37323626",
+    "kind": "identify",
+    "image": "inat-59147497.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/37323626",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/59147497/large.jpeg",
+      "attribution": "(c) Marci Howdyshell, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 3,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Sansevieria cylindrica · iNat 297577140",
+    "kind": "identify",
+    "image": "inat-535931059.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/297577140",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/535931059/large.jpg",
+      "attribution": "(c) Bruno - Yolande Zanette, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Aloe arborescens · iNat 255071741",
+    "kind": "identify",
+    "image": "inat-457026796.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/255071741",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/457026796/large.jpeg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Kalanchoe pinnata · iNat 22111717",
+    "kind": "identify",
+    "image": "inat-34229077.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/22111717",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/34229077/large.jpg",
+      "attribution": "(c) Tamberly Conway, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Ficus lyrata · iNat 146227507",
+    "kind": "identify",
+    "image": "inat-251355327.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/146227507",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/251355327/large.jpeg",
+      "attribution": "(c) Juan Carlos Caicedo Hernández, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Spathiphyllum cochlearispathum · iNat 45813604",
+    "kind": "identify",
+    "image": "inat-72657408.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/45813604",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/72657408/large.jpg",
+      "attribution": "(c) Neptalí Ramírez Marcial, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  },
+  {
+    "name": "Portulacaria afra · iNat 397652826",
+    "kind": "identify",
+    "image": "inat-729371893.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/397652826",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/729371893/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    }
+  }
+]

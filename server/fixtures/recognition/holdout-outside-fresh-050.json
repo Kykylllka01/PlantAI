@@ -1,0 +1,882 @@
+[
+  {
+    "name": "Alocasia macrorrhizos · iNat 104821593",
+    "kind": "identify",
+    "image": "inat-175728149.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/104821593",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/175728149/large.jpg",
+      "attribution": "(c) Andy Jordan, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Alocasia macrorrhizos · iNat 415496480",
+    "kind": "identify",
+    "image": "inat-765093637.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/415496480",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/765093637/large.jpg",
+      "attribution": "(c) Bryce Watts-Parker, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Asplenium antiquum · iNat 192540574",
+    "kind": "identify",
+    "image": "inat-338024775.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/192540574",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/338024775/large.jpeg",
+      "attribution": "(c) Cheng-Te Hsu, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 2,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Rhododendron indicum · iNat 35794338",
+    "kind": "identify",
+    "image": "inat-56478678.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/35794338",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/56478678/large.jpeg",
+      "attribution": "(c) Juan Carlos Caicedo Hernández, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Rhododendron indicum · iNat 153119035",
+    "kind": "identify",
+    "image": "inat-264418731.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/153119035",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/264418731/large.jpg",
+      "attribution": "(c) Elliot Greiner, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Chamaedorea seifrizii · iNat 205798234",
+    "kind": "identify",
+    "image": "inat-363927928.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/205798234",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/363927928/large.jpg",
+      "attribution": "(c) johnyochum, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Chamaedorea seifrizii · iNat 382173074",
+    "kind": "identify",
+    "image": "inat-699364498.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/382173074",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/699364498/large.jpg",
+      "attribution": "(c) Tom Field, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Citrus × aurantium · iNat 64844145",
+    "kind": "identify",
+    "image": "inat-104440289.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/64844145",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/104440289/large.jpg",
+      "attribution": "(c) Danielle, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Citrus × aurantium · iNat 395475733",
+    "kind": "identify",
+    "image": "inat-725152874.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/395475733",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/725152874/large.jpg",
+      "attribution": "(c) The Great Walter, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Colocasia esculenta · iNat 132947392",
+    "kind": "identify",
+    "image": "inat-226382144.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/132947392",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/226382144/large.jpg",
+      "attribution": "(c) Christina, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Colocasia esculenta · iNat 417558593",
+    "kind": "identify",
+    "image": "inat-769185888.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/417558593",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/769185888/large.jpg",
+      "attribution": "(c) northerly, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Goeppertia zebrina · iNat 278158908",
+    "kind": "identify",
+    "image": "inat-499429446.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/278158908",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/499429446/large.jpg",
+      "attribution": "(c) Diogo Luiz, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Goeppertia zebrina · iNat 361548770",
+    "kind": "identify",
+    "image": "inat-659834080.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/361548770",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/659834080/large.jpg",
+      "attribution": "(c) Marcio Santos Ferreira, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Guzmania monostachia · iNat 397829647",
+    "kind": "identify",
+    "image": "inat-729697273.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/397829647",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/729697273/large.jpg",
+      "attribution": "(c) Luis G Restrepo, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Guzmania monostachia · iNat 350063975",
+    "kind": "identify",
+    "image": "inat-638664221.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/350063975",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/638664221/large.jpg",
+      "attribution": "(c) Dayron Breto, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Haworthiopsis fasciata · iNat 269275509",
+    "kind": "identify",
+    "image": "inat-484137495.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/269275509",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/484137495/large.jpeg",
+      "attribution": "(c) Luc Strydom, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Kalanchoe × houghtonii · iNat 325866927",
+    "kind": "identify",
+    "image": "inat-590081684.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/325866927",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/590081684/large.jpg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Kalanchoe × houghtonii · iNat 416034811",
+    "kind": "identify",
+    "image": "inat-766131849.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/416034811",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/766131849/large.jpg",
+      "attribution": "(c) nirjesh gautam, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Monstera siltepecana · iNat 342356920",
+    "kind": "identify",
+    "image": "inat-623433973.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/342356920",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/623433973/large.jpg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Monstera siltepecana · iNat 337556589",
+    "kind": "identify",
+    "image": "inat-613660596.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/337556589",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/613660596/large.jpg",
+      "attribution": "(c) Grete Pasch, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Nephrolepis cordifolia · iNat 109361574",
+    "kind": "identify",
+    "image": "inat-184308481.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/109361574",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/184308481/large.jpg",
+      "attribution": "(c) Dave Richardson, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Nephrolepis cordifolia · iNat 417601713",
+    "kind": "identify",
+    "image": "inat-769270654.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/417601713",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/769270654/large.jpg",
+      "attribution": "(c) Tara Severns, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Philodendron erubescens · iNat 157283507",
+    "kind": "identify",
+    "image": "inat-271964797.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/157283507",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/271964797/large.jpeg",
+      "attribution": "(c) Eduardo A. Bolaños Vargas, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Philodendron erubescens · iNat 337109607",
+    "kind": "identify",
+    "image": "inat-612740752.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/337109607",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/612740752/large.jpg",
+      "attribution": "(c) Eric Knight, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 2,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Tradescantia mundula · iNat 316649823",
+    "kind": "identify",
+    "image": "inat-572128539.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/316649823",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/572128539/large.jpg",
+      "attribution": "(c) Paulo C. O. Cunha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Tradescantia mundula · iNat 239695984",
+    "kind": "identify",
+    "image": "inat-426940253.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/239695984",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/426940253/large.jpeg",
+      "attribution": "(c) William G. Borges, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 2,
+      "cultivated": false
+    },
+    "group": "covered-neighbor"
+  },
+  {
+    "name": "Aloe juvenna · iNat 263895171",
+    "kind": "identify",
+    "image": "inat-474161535.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/263895171",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/474161535/large.jpg",
+      "attribution": "(c) Oleksandr Shynder, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Aloe juvenna · iNat 193713618",
+    "kind": "identify",
+    "image": "inat-340317623.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/193713618",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/340317623/large.jpeg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Begonia maculata · iNat 192393047",
+    "kind": "identify",
+    "image": "inat-337728558.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/192393047",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/337728558/large.jpeg",
+      "attribution": "(c) Maike Letícia Link Bianchini, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 3,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Begonia maculata · iNat 356348224",
+    "kind": "identify",
+    "image": "inat-649835702.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/356348224",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/649835702/large.jpg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "research",
+      "agreementCount": 2,
+      "cultivated": false
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Camellia japonica · iNat 333591395",
+    "kind": "identify",
+    "image": "inat-605666026.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/333591395",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/605666026/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Camellia japonica · iNat 415725376",
+    "kind": "identify",
+    "image": "inat-765544253.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/415725376",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/765544253/large.jpg",
+      "attribution": "(c) naturewatchwidow, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Dracaena surculosa · iNat 51205019",
+    "kind": "identify",
+    "image": "inat-81337716.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/51205019",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/81337716/large.jpeg",
+      "attribution": "(c) Greg III Espera, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Dracaena surculosa · iNat 363682632",
+    "kind": "identify",
+    "image": "inat-663882454.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/363682632",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/663882454/large.jpg",
+      "attribution": "(c) Dawid Juszczak, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Ficus triangularis · iNat 114512575",
+    "kind": "identify",
+    "image": "inat-193359188.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/114512575",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/193359188/large.jpg",
+      "attribution": "(c) johnyochum, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Ficus triangularis · iNat 298229680",
+    "kind": "identify",
+    "image": "inat-537166120.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/298229680",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/537166120/large.jpg",
+      "attribution": "(c) EJ Burns, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Gasteria bicolor · iNat 43846929",
+    "kind": "identify",
+    "image": "inat-69539931.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/43846929",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/69539931/large.jpeg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Gasteria bicolor · iNat 381671147",
+    "kind": "identify",
+    "image": "inat-698396382.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/381671147",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/698396382/large.jpg",
+      "attribution": "(c) Danie Palm, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 2,
+      "cultivated": false
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Philodendron squamiferum · iNat 410488881",
+    "kind": "identify",
+    "image": "inat-754986128.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/410488881",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/754986128/large.jpg",
+      "attribution": "(c) Guillaume Delaitre, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Philodendron squamiferum · iNat 329458875",
+    "kind": "identify",
+    "image": "inat-597208699.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/329458875",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/597208699/large.jpg",
+      "attribution": "(c) Benjamin ZELVELDER, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "research",
+      "agreementCount": 3,
+      "cultivated": false
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Pilea cadierei · iNat 322950880",
+    "kind": "identify",
+    "image": "inat-584310310.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/322950880",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/584310310/large.jpg",
+      "attribution": "(c) zebedeugalinha, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Pilea cadierei · iNat 413788147",
+    "kind": "identify",
+    "image": "inat-761630159.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/413788147",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/761630159/large.jpg",
+      "attribution": "(c) Viktor Strenada, some rights reserved (CC BY)",
+      "license": "cc-by",
+      "qualityGrade": "casual",
+      "agreementCount": 1,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Radermachera sinica · iNat 14845088",
+    "kind": "identify",
+    "image": "inat-22160356.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/14845088",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/22160356/large.jpeg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "casual",
+      "agreementCount": 2,
+      "cultivated": true
+    },
+    "group": "unseen-taxon"
+  },
+  {
+    "name": "Radermachera sinica · iNat 414669061",
+    "kind": "identify",
+    "image": "inat-763409793.jpg",
+    "expectedStatuses": [
+      "unknown",
+      "clarify"
+    ],
+    "expectedId": null,
+    "source": {
+      "observation": "https://www.inaturalist.org/observations/414669061",
+      "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/763409793/large.jpg",
+      "attribution": "no rights reserved",
+      "license": "cc0",
+      "qualityGrade": "research",
+      "agreementCount": 1,
+      "cultivated": false
+    },
+    "group": "unseen-taxon"
+  }
+]

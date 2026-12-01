@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.PlantAI.Base" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#EEF3EC</item>
+        <item name="android:navigationBarColor">#173529</item>
+        <item name="android:windowBackground">#EEF3EC</item>
+        <item name="android:colorAccent">#2F7D4F</item>
+    </style>
+    <style name="Theme.PlantAI" parent="Theme.PlantAI.Base" />
+</resources>

@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="144dp" android:height="144dp" android:viewportWidth="36" android:viewportHeight="36">
+    <!-- Keep the mark inside the system splash screen's 24-unit visible circle. -->
+    <group android:translateX="6" android:translateY="6">
+        <path android:fillColor="#1F5C39"
+            android:pathData="M12,13C7.2,13 4.5,10.6 4.5,6.3C8.7,6.3 11.6,8.5 12,13ZM12,13C12.2,8.1 15.1,5 19.5,4.7C19.5,9.3 16.8,12.7 12,13Z" />
+        <path android:pathData="M12,18.7L12,12.2"
+            android:strokeColor="#1F5C39" android:strokeWidth="1.8" android:strokeLineCap="round" />
+    </group>
+</vector>

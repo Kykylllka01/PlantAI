@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PlantAI" parent="Theme.PlantAI.Base">
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
