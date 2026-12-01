@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Smoke-test an already installed, disposable PlantAI APK on emulator-5570.
+"""Smoke-test an installed PlantAI Debug APK on an Android emulator.
 
-From the repository root: python scripts/qa-ui.py --serial emulator-5570
-Use --reset-qa-app for a disposable release APK or a debug APK with existing data.
+From the repository root: python scripts/qa-ui.py --serial emulator-5554
+Use --reset-qa-app to clear the isolated debug package.
 Use --backend-check for an entirely host-side preflight (no ADB).
 """
 
@@ -25,10 +25,12 @@ from xml.etree import ElementTree as ET
 
 
 PACKAGE = "ru.plantai.mobile"
-ACTIVITY = f"{PACKAGE}/.MainActivity"
-SERIAL = "emulator-5570"
+DEBUG_PACKAGE = f"{PACKAGE}.debug"
 CITY = "Тюмень"
 SPECIES = "Монстера деликатесная"
+QUESTION = "Как понять, что пора поливать?"
+ANSWER = "Дайте верхнему слою грунта просохнуть перед поливом."
+SOURCE = "NC State Extension"
 DEV_CODE = re.compile(r"Код для демонстрации:\s*([0-9]{6})\b")
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 SERVER = Path(__file__).resolve().parents[1] / "server"
@@ -42,6 +44,17 @@ const unexpected = async () => { throw new Error('External service forbidden in 
 const server = await createServer({
   config: loadConfig({ PLANTAI_DEV_OTP: '1', PLANTAI_DB_PATH: ':memory:' }),
   now: () => clock, sendCode: unexpected, analyze: unexpected,
+  advice: ({ species, question }) => {
+    if (species.id !== 'monstera-deliciosa' || question !== 'Как понять, что пора поливать?') {
+      throw new Error('Unexpected plant or question in UI QA');
+    }
+    return {
+      status: 'answered',
+      sections: [{ text: 'Дайте верхнему слою грунта просохнуть перед поливом.', citations: [1] }],
+      sources: [{ number: 1, title: 'NC State Extension',
+        url: 'https://plants.ces.ncsu.edu/plants/monstera-deliciosa/' }],
+    };
+  },
 });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
@@ -129,8 +142,10 @@ def bounds(node):
 
 
 class Device:
-    def __init__(self, adb, serial, timeout):
+    def __init__(self, adb, serial, timeout, package=PACKAGE):
         self.prefix = [adb, "-s", serial]
+        self.serial = serial
+        self.package = package
         self.timeout = timeout
         self.dump_file = f"/data/local/tmp/plantai-qa-{uuid4().hex}.xml"
         self.last_nodes = []
@@ -149,19 +164,24 @@ class Device:
 
     def verify_app(self, reset):
         if self.adb("get-state").stdout.strip() != "device":
-            raise SmokeError(f"{SERIAL} is unavailable.")
-        paths = self.shell("pm", "path", PACKAGE, check=False)
+            raise SmokeError(f"{self.serial} is unavailable.")
+        if self.package != DEBUG_PACKAGE:
+            raise SmokeError("The smoke test requires the isolated PlantAI Debug package.")
+        if not any(self.shell("getprop", name).stdout.strip() == "1"
+                   for name in ("ro.kernel.qemu", "ro.boot.qemu")):
+            raise SmokeError("The smoke test requires an Android emulator.")
+        paths = self.shell("pm", "path", self.package, check=False)
         if paths.returncode or not paths.stdout.startswith("package:"):
-            raise SmokeError(f"Install the disposable {PACKAGE} APK first.")
+            raise SmokeError(f"Install {self.package} from the debug build first.")
+        if self.shell("run-as", self.package, "id", check=False).returncode:
+            raise SmokeError("The installed PlantAI Debug package is not debuggable.")
         if reset:
-            result = self.shell("pm", "clear", PACKAGE)
+            result = self.shell("pm", "clear", self.package)
             if result.stdout.strip() != "Success":
                 raise SmokeError("Android did not confirm the QA APK reset.")
         else:
-            if self.shell("run-as", PACKAGE, "id", check=False).returncode:
-                raise SmokeError("Cannot verify that the release APK is clean. Use --reset-qa-app on the disposable APK.")
             result = self.shell(
-                "run-as", PACKAGE, "sh", "-c",
+                "run-as", self.package, "sh", "-c",
                 "[ ! -e shared_prefs/plantai-session.xml ] && [ ! -e no_backup/garden.json ]",
                 check=False,
             )
@@ -169,10 +189,11 @@ class Device:
                 raise SmokeError("QA APK already has data. Use a fresh install or --reset-qa-app.")
 
     def start(self):
+        activity = f"{self.package}/{PACKAGE}.MainActivity"
         result = self.shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
-                            "-c", "android.intent.category.LAUNCHER", "-n", ACTIVITY)
+                            "-c", "android.intent.category.LAUNCHER", "-n", activity)
         if "Error:" in result.stdout or "Status: ok" not in result.stdout:
-            raise SmokeError(f"Could not launch {ACTIVITY}.")
+            raise SmokeError(f"Could not launch {activity}.")
 
     def refresh(self):
         self.shell("input", "keyevent", "KEYCODE_HOME")
@@ -191,7 +212,7 @@ class Device:
                 return None
             self.last_nodes = [
                 node for node in document.iter("node")
-                if node.get("package") == PACKAGE and bounds(node)
+                if node.get("package") == self.package and bounds(node)
             ]
             return document
         return None
@@ -209,9 +230,9 @@ class Device:
                 continue
             target = node
             if action:
-                while target.get("package") == PACKAGE and target.get("clickable") != "true":
+                while target.get("package") == self.package and target.get("clickable") != "true":
                     target = parents[target]
-                if target.get("package") != PACKAGE or target.get("enabled") != "true":
+                if target.get("package") != self.package or target.get("enabled") != "true":
                     continue
             if bounds(target) and target not in candidates:
                 candidates.append(target)
@@ -284,11 +305,13 @@ class Device:
                         break
                     self.scroll(reverse=True)
             self.press(self.wait(label or "the editable field", locate, scroll=not near_top))
+            time.sleep(0.2)
             characters = clear if attempt == 0 else max(clear, len(value))
             if characters:
                 self.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * characters)
-            for offset in range(0, len(value), 8):
-                self.shell("input", "text", value[offset:offset + 8].replace(" ", "%s"))
+            chunk_length = (8, 3, 1)[attempt]
+            for offset in range(0, len(value), chunk_length):
+                self.shell("input", "text", value[offset:offset + chunk_length].replace(" ", "%s"))
             node = locate()
             if node is not None and node.get("text") == value:
                 return
@@ -336,6 +359,20 @@ def smoke(ui, fixture, check_restore=False):
     ui.field("QA Room", "Комната", second_field=True)
     ui.hide_keyboard()
     ui.tap("Сохранить растение", scroll=True)
+
+    print("Ask about the plant and reopen the saved answer", flush=True)
+    ui.tap(SPECIES, scroll=True)
+    ui.tap("Задать вопрос", scroll=True)
+    ui.tap(QUESTION)
+    ui.tap("Спросить")
+    ui.see(re.compile(re.escape(ANSWER)))
+    ui.see(f"[1] {SOURCE}", scroll=True)
+    ui.tap("Назад")
+    ui.tap("Задать вопрос", scroll=True)
+    ui.see(QUESTION)
+    ui.see(f"[1] {SOURCE}", scroll=True)
+    ui.tap("Назад")
+    ui.tap("Назад")
 
     print("Snooze watering for one day, then complete it when due", flush=True)
     ui.see("На сегодня задач нет", scroll=True)
@@ -475,6 +512,12 @@ def backend_check(fixture):
     expect(state["profile"]["city"], CITY, "city")
     state = call("/v1/plants", "POST", speciesId="monstera-deliciosa", name=SPECIES,
                  room="QA Room", requestId=uuid4().hex)
+    questions = f'/v1/plants/{state["plants"][0]["id"]}/questions'
+    expect(call(questions)["questions"], [], "empty question history")
+    reply = call(questions, "POST", requestId=uuid4().hex, question=QUESTION)
+    expect(reply["answer"]["sections"], [{"text": ANSWER, "citations": [1]}], "answer")
+    expect(reply["answer"]["sources"][0]["title"], SOURCE, "answer source")
+    expect(call(questions)["questions"], [reply], "question history")
     task = next(task for task in state["tasks"] if task["type"] == "water")
     expect(task["dueDate"], fixture.advance(7), "initial watering date")
     path = "/v1/tasks/" + task["id"]
@@ -487,15 +530,15 @@ def backend_check(fixture):
     expect(call("/v1/subscription/start", "POST")["plan"]["autoRenew"], True, "Plus activation")
     plan = call("/v1/subscription/cancel", "POST")["plan"]
     expect((plan["active"], plan["autoRenew"]), (True, False), "Plus cancellation")
-    print("PASS: local OTP, city, plant, task dates and Plus API")
+    print("PASS: local OTP, city, plant, question history, task dates and Plus API")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--serial", choices=[SERIAL])
+    mode.add_argument("--serial", help="Android emulator serial from adb devices.")
     mode.add_argument("--backend-check", action="store_true")
-    parser.add_argument("--reset-qa-app", action="store_true", help="Clear only the disposable QA APK before running.")
+    parser.add_argument("--reset-qa-app", action="store_true", help="Clear only the isolated PlantAI Debug package.")
     parser.add_argument("--check-restore", action="store_true", help="Verify the same account after clearing the disposable APK.")
     parser.add_argument("--live-demo", action="store_true", help="Use the running PC demo and a public test image with DeepSeek.")
     parser.add_argument("--adb", default="adb")
@@ -504,6 +547,8 @@ def main():
     args = parser.parse_args()
     if args.timeout <= 0 or (args.backend_check and (args.reset_qa_app or args.check_restore or args.live_demo)):
         parser.error("Use a positive timeout and restrict --reset-qa-app to an emulator run.")
+    if args.serial and not re.fullmatch(r"emulator-\d+", args.serial):
+        parser.error("--serial must identify an Android emulator.")
     adb = shutil.which(args.adb)
     if args.serial and not adb and args.adb == "adb":
         binary = "adb.exe" if os.name == "nt" else "adb"
@@ -515,7 +560,7 @@ def main():
     if not shutil.which(args.node) or (args.serial and not adb):
         parser.error("Node 24+ and, for UI runs, Android platform-tools adb must be on PATH or supplied explicitly.")
     if args.live_demo:
-        ui = Device(adb, args.serial, args.timeout)
+        ui = Device(adb, args.serial, args.timeout, package=DEBUG_PACKAGE)
         ui.verify_app(args.reset_qa_app)
         try:
             live_demo(ui)
@@ -527,7 +572,7 @@ def main():
             backend_check(fixture)
             return
 
-        ui = Device(adb, args.serial, args.timeout)
+        ui = Device(adb, args.serial, args.timeout, package=DEBUG_PACKAGE)
         port = f"tcp:{fixture.port}"
         ui.adb("reverse", "--no-rebind", port, port)
         try:

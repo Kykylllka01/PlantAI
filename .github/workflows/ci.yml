@@ -29,6 +29,7 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: python3 ../scripts/qa-ui.py --backend-check
 
   android:
     name: Android debug build
@@ -45,4 +46,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: ./gradlew --no-daemon :app:assembleDebug
+          cache: gradle
+      - name: Assemble debug APK
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/plantai-gradle.log"
+          if ./gradlew --no-daemon :app:assembleDebug 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          if ! grep -Eq 'Could not (GET|HEAD).*repo\.maven\.apache\.org.*Received status code 429' "$log"; then
+            exit 1
+          fi
+          echo 'Maven Central returned HTTP 429. Retrying once in 30 seconds.'
+          sleep 30
+          ./gradlew --no-daemon :app:assembleDebug

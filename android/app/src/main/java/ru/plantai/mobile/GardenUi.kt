@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,13 +37,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -104,6 +105,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
@@ -292,7 +294,11 @@ fun GardenScreen(
                     }
                 }
                 items(plants.chunked(columns), key = { "plants-${it.first().string("id")}" }) { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val paired = row.size == 2
+                    Row(
+                        Modifier.fillMaxWidth().then(if (paired) Modifier.height(IntrinsicSize.Min) else Modifier),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         row.forEach { plant ->
                             val id = plant.string("id")
                             PlantCard(
@@ -302,10 +308,10 @@ fun GardenScreen(
                                 today = today,
                                 enabled = !busy,
                                 onClick = { onPlant(id) },
-                                modifier = Modifier.weight(1f),
+                                modifier = if (paired) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxWidth(),
+                                wide = columns == 2 && !paired,
                             )
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 item { PrimaryAction("Добавить растение", !busy, onAdd, Icons.Default.Add) }
@@ -415,29 +421,47 @@ private fun PlantCard(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
+    wide: Boolean,
 ) {
     val name = plantName(plant, species)
+    val speciesLabel = species?.string("name").orEmpty()
+    val subtitle = if (name == speciesLabel) species?.string("latinName").orEmpty() else speciesLabel
+    val photo: @Composable (Modifier) -> Unit = { photoModifier ->
+        PlantPhoto(plant, species, photoModifier.clip(MaterialTheme.shapes.small))
+    }
+    val details: @Composable (Modifier) -> Unit = { detailsModifier ->
+        Column(detailsModifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            nextTask?.due?.let { due ->
+                Tag(
+                    "${nextTask.kind.title} · ${dueText(due, today).replaceFirstChar { it.lowercase(Russian) }}",
+                    highlighted = !due.isAfter(today),
+                )
+            }
+        }
+    }
     SheetCard(
         modifier.clip(MaterialTheme.shapes.large)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Открыть карточку", onClick = onClick),
         padding = 8,
     ) {
-        PlantPhoto(
-            plant, species,
-            modifier = Modifier.fillMaxWidth().height(120.dp).clip(MaterialTheme.shapes.small),
-        )
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
-            val speciesLabel = species?.string("name").orEmpty()
-            val subtitle = if (name == speciesLabel) species?.string("latinName").orEmpty() else speciesLabel
-            if (subtitle.isNotBlank()) Muted(subtitle, small = true)
-            val due = nextTask?.due
-            if (due != null) {
-                Tag(
-                    "${nextTask.kind.title} · ${dueText(due, today).replaceFirstChar { it.lowercaseChar() }}",
-                    highlighted = !due.isAfter(today),
-                )
+        if (wide) {
+            Row(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                photo(Modifier.width(100.dp).height(104.dp))
+                details(Modifier.weight(1f).padding(vertical = 4.dp))
             }
+        } else {
+            photo(Modifier.fillMaxWidth().height(120.dp))
+            details(Modifier.padding(vertical = 4.dp))
         }
     }
 }
@@ -530,28 +554,21 @@ fun PlantScreen(
             if (cold && winterTip.isNotEmpty()) Banner("Уход в холодный сезон", detail = winterTip)
 
             Title("Уход", MaterialTheme.typography.headlineSmall)
-            val careCards: @Composable (CareKind, Modifier) -> Unit = { kind, modifier ->
-                val task = tasks[kind]
-                val summary = when {
-                    task?.due != null -> dueText(task.due, today)
-                    kind == CareKind.Feed && cold -> "Сезонная пауза"
-                    else -> careText(species, kind).ifEmpty { "Совет пока недоступен" }
-                }
-                val action: (() -> Unit)? = when {
-                    kind == CareKind.Water -> ({ showCare = true })
-                    task != null -> ({ scheduleKind = kind.key })
-                    else -> null
-                }
-                CareCard(kind, summary, !busy, action, modifier)
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val twoColumns = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.35f
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CareKind.entries.chunked(if (twoColumns) 2 else 1).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { careCards(it, Modifier.weight(1f)) }
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CareKind.entries.forEach { kind ->
+                    val task = tasks[kind]
+                    val summary = when {
+                        task?.due != null && kind == CareKind.Water -> wateringDue(task.due, today)
+                        task?.due != null -> dueText(task.due, today)
+                        kind == CareKind.Feed && cold -> "Сезонная пауза"
+                        else -> careText(species, kind).ifEmpty { "Совет пока недоступен" }
                     }
+                    val action: (() -> Unit)? = when {
+                        kind == CareKind.Water -> ({ showCare = true })
+                        task != null -> ({ scheduleKind = kind.key })
+                        else -> null
+                    }
+                    CareCard(kind, summary, !busy, action)
                 }
             }
 
@@ -612,16 +629,54 @@ fun PlantScreen(
     }
 }
 
+private fun wateringDue(due: LocalDate, today: LocalDate): String =
+    "Проверка грунта · ${dueText(due, today).replaceFirstChar { it.lowercase(Russian) }}"
+
 @Composable
-private fun CareCard(kind: CareKind, summary: String, enabled: Boolean, onClick: (() -> Unit)?, modifier: Modifier) {
-    val actionModifier = if (onClick == null) modifier else modifier
+private fun CareCard(kind: CareKind, summary: String, enabled: Boolean, onClick: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    val watering = kind == CareKind.Water
+    val actionModifier = if (onClick == null) Modifier else Modifier
         .clip(MaterialTheme.shapes.large)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .clickable(
+            enabled = enabled, role = Role.Button, onClick = onClick,
+            onClickLabel = if (watering) "Открыть советы по поливу" else "Настроить расписание",
+        )
         .heightIn(min = 48.dp)
-    SheetCard(actionModifier, padding = 12) {
-        MarkTile(kind, 36, highlighted = kind == CareKind.Water)
-        Text(kind.title, style = MaterialTheme.typography.titleMedium)
-        Muted(summary, small = true)
+    SheetCard(actionModifier, padding = 12, container = if (watering) colors.secondaryContainer else colors.surface) {
+        Row(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MarkTile(kind, 40, highlighted = watering)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                Muted(summary)
+            }
+            if (onClick != null) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                    modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WateringInterval(label: String, days: Int) {
+    val colors = MaterialTheme.colorScheme
+    val value = dayCount(days)
+    if (LocalDensity.current.fontScale > 1.35f) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = colors.onSurfaceVariant)
+            Text(value)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(label, Modifier.weight(3f), color = colors.onSurfaceVariant)
+            Text(value, Modifier.weight(2f), textAlign = TextAlign.End)
+        }
     }
 }
 
@@ -644,20 +699,15 @@ private fun WateringSheet(
     val sourceHost = runCatching { URI(source) }.getOrNull()?.takeIf { it.scheme == "https" }?.host
     val uriHandler = LocalUriHandler.current
     GardenSheet(onClose) {
-        SheetTitle("Полив «$name»", onClose)
-        Muted(
-            listOfNotNull(
-                species?.string("name")?.ifEmpty { null },
-                task?.due?.let { dueText(it, today) },
-            ).joinToString(" · "),
-        )
+        SheetTitle("Полив", onClose)
+        Text(name, style = MaterialTheme.typography.titleMedium)
+        task?.due?.let { Muted(wateringDue(it, today)) }
         SheetCard(container = MaterialTheme.colorScheme.background) {
             Title("Как часто", MaterialTheme.typography.titleLarge)
-            task?.interval?.takeIf { it > 0 }?.let { Text("Текущий интервал · ${dayCount(it)}") }
-            if (warmDays > 0 || coldDays > 0) {
-                if (coldDays > 0) Muted("Холодный сезон · ${dayCount(coldDays)}")
-                if (warmDays > 0) Muted("Тёплый сезон · ${dayCount(warmDays)}")
-            } else if (task == null) {
+            task?.interval?.takeIf { it > 0 }?.let { WateringInterval("Текущий интервал", it) }
+            if (coldDays > 0) WateringInterval("Холодный сезон", coldDays)
+            if (warmDays > 0) WateringInterval("Тёплый сезон", warmDays)
+            if (task == null && warmDays <= 0 && coldDays <= 0) {
                 Muted("Интервал пока не задан")
             }
             if (cold) Muted(winterTip)
@@ -668,6 +718,8 @@ private fun WateringSheet(
             if (sourceHost != null) {
                 TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(vertical = 8.dp),
                     onClick = { runCatching { uriHandler.openUri(source) } },
                 ) { Text("Источник · $sourceHost") }
             }
@@ -1355,7 +1407,7 @@ private fun SettingsRow(label: String, value: String, icon: ImageVector, enabled
             Text(label, style = MaterialTheme.typography.titleMedium)
             Muted(value)
         }
-        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant)
     }
 }
 
