@@ -718,7 +718,8 @@ private fun WateringSheet(
             if (sourceHost != null) {
                 TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 0.dp),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(vertical = 8.dp),
                     onClick = { runCatching { uriHandler.openUri(source) } },
                 ) { Text("Источник · $sourceHost") }
             }
