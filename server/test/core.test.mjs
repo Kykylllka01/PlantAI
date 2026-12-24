@@ -7,7 +7,19 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { loadConfig } from '../src/config.mjs';
+import { openDatabase } from '../src/db.mjs';
 import { createServer } from '../src/server.mjs';
+
+// Windows can briefly retain SQLite files after the connection closes.
+async function removeEmptyTestDir(root) {
+  for (let attempt = 0; ; attempt++) {
+    try { await rmdir(root); return; }
+    catch (error) {
+      if (error.code !== 'ENOTEMPTY' || attempt >= 5) throw error;
+      await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+    }
+  }
+}
 
 const catalog = {
   species: [{
@@ -48,7 +60,7 @@ async function fixture(t, options = {}) {
   const server = await createServer({
     config: { ...config, ...options.config },
     now: () => time,
-    catalog,
+    catalog: options.catalog ?? catalog,
     analyze: options.analyze ?? (() => assert.fail('Анализ не должен вызываться')),
     advice: options.advice,
     sendCode: options.sendCode ?? (() => assert.fail('SMTP не должен вызываться')),
@@ -81,6 +93,10 @@ async function fixture(t, options = {}) {
     });
     assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
     assert.equal(response.headers.get('cache-control'), 'no-store');
+    if (path === '/v1/state' && response.ok) {
+      const ttl = Number(response.headers.get('x-plantai-session-ttl'));
+      assert.ok(ttl > 0 && ttl <= (options.config?.sessionTtlMs ?? config.sessionTtlMs));
+    }
     return { status: response.status, body: await response.json() };
   }
 
@@ -194,7 +210,7 @@ test('public health, syntax validation, expiry, replay and revocable Bearer sess
   const successful = verified.find(({ status }) => status === 200);
   expectError(verified.find(({ status }) => status === 400), 400, 'INVALID_CODE');
   assert.deepEqual(successful.body.state.profile, {
-    email: owner, city: '', timeZone: 'Europe/Moscow', reminderTime: '09:00', remindersEnabled: true,
+    email: owner, city: '', timeZone: 'Europe/Moscow', reminderTime: '09:00', remindersEnabled: true, reminderTypes: ['water', 'feed', 'repot'],
   });
   const { token } = successful.body;
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
@@ -224,7 +240,7 @@ test('SQLite persists hashes and enforces the OTP attempt limit', async (t) => {
           if (error.code !== 'ENOENT') throw error;
         }
       }
-      await rmdir(root);
+      await removeEmptyTestDir(root);
     },
   });
   const { body: { devCode } } = await api.code();
@@ -307,7 +323,7 @@ test('city calendar, seasonal tasks, repeated mutations and account ownership', 
   assert.deepEqual(first.body.tasks.map(({ type }) => type), ['water', 'repot']);
   const water = first.body.tasks.find(({ type }) => type === 'water');
   assert.deepEqual(water, {
-    id: water.id, plantId: created.id, type: 'water', intervalDays: 12, dueDate: '2026-04-12',
+    id: water.id, plantId: created.id, type: 'water', intervalDays: 12, recommendedDays: 12, dueDate: '2026-04-12',
   });
   expectError(await addPlant(api, token, 'plant-1', { ...plant, name: 'Другая' }), 409, 'REQUEST_ID_CONFLICT');
 
@@ -318,7 +334,7 @@ test('city calendar, seasonal tasks, repeated mutations and account ownership', 
   assert.equal(profile.body.today, '2026-04-01');
   assert.deepEqual(profile.body.profile, {
     email: owner, city: 'Тюмень', timeZone: 'Asia/Yekaterinburg',
-    reminderTime: '07:05', remindersEnabled: false,
+    reminderTime: '07:05', remindersEnabled: false, reminderTypes: ['water', 'feed', 'repot'],
   });
   assert.deepEqual(profile.body.tasks.map(({ type, dueDate, intervalDays }) => [type, dueDate, intervalDays]), [
     ['water', '2026-04-07', 7], ['feed', '2026-04-28', 28], ['repot', '2027-03-31', 365],
@@ -381,7 +397,7 @@ test('completed care mutation stays idempotent after restarting with the same SQ
         if (error.code !== 'ENOENT') throw error;
       }
     }
-    await rmdir(root);
+    await removeEmptyTestDir(root);
   });
 
   first = await fixture(t, { env, time: '2026-06-01T12:00:00.000Z' });
@@ -444,6 +460,50 @@ test('public access uses free entitlements even if an old local test plan exists
   }), 409, 'PLANT_LIMIT');
 });
 
+test('deletion requires a separate fresh challenge for the current session', async t => {
+  const api = await fixture(t);
+  const { token } = await api.signIn();
+  const other = await api.signIn();
+  const request = () => api.request('/v1/account/delete-code', { method: 'POST', token });
+  const remove = (code, bearer = token) => api.request('/v1/account', {
+    method: 'DELETE', token: bearer, body: { code },
+  });
+  expectError(await api.request('/v1/account', { method: 'DELETE', token }), 400, 'CODE_REQUIRED');
+  const login = await api.code();
+  expectError(await remove(login.body.devCode), 400, 'INVALID_CODE');
+  assert.equal((await api.verify(owner,login.body.devCode)).status, 200);
+  const { body: { devCode } } = await request();
+  assert.match(devCode, /^\d{6}$/);
+  expectError(await request(), 429, 'CODE_COOLDOWN');
+  expectError(await remove(devCode, other.token), 400, 'INVALID_CODE');
+  expectError(await api.verify(owner, devCode), 400, 'INVALID_CODE');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    expectError(await remove(devCode === '000000' ? '111111' : '000000'), 400, 'INVALID_CODE');
+  }
+  expectError(await remove(devCode), 400, 'INVALID_CODE');
+  api.advance(60_000);
+  const second = await request();
+  api.advance(600_001);
+  expectError(await remove(second.body.devCode), 400, 'INVALID_CODE');
+  assert.equal((await api.request('/v1/state', {token})).status, 200);
+});
+
+test('deletion mail goes to the signed-in address, never exposes codes and invalidates failed deliveries', async t => {
+  const deliveries = [];
+  const api = await fixture(t, { env:{PLANTAI_DEV_OTP:'0'}, sendCode(email, code, purpose) {
+    deliveries.push({ email, code, purpose });
+    if (deliveries.length === 2) throw new Error('Delivery failed');
+  } });
+  await api.code();
+  const {body:{token}} = await api.verify(owner, deliveries[0].code);
+  const request = () => api.request('/v1/account/delete-code',{token,method:'POST'});
+  expectError(await request(),503,'MAIL_UNAVAILABLE');
+  expectError(await api.request('/v1/account',{token,method:'DELETE',body:{code:deliveries[1].code}}),400,'INVALID_CODE');
+  assert.deepEqual(await request(), {status:200,body:{}});
+  assert.equal(deliveries[2].email,owner);
+  assert.equal(deliveries[2].purpose,'delete');
+});
+
 test('deleting an account removes its plants, challenges and sessions, preserving other accounts and daily budget', async (t) => {
   const api = await fixture(t, {
     env: { PLANTAI_ANALYZE_FREE_PER_DAY: '1' },
@@ -460,7 +520,10 @@ test('deleting an account removes its plants, challenges and sessions, preservin
   const analyze = (bearer) => api.request('/v1/analyze', { method: 'POST', token: bearer, body: identify });
   assert.equal((await analyze(token)).status, 200);
   const challenge = await api.code();
-  assert.deepEqual(await api.request('/v1/account', { method: 'DELETE', token }), { status: 200, body: {} });
+  const deletion = await api.request('/v1/account/delete-code', { method: 'POST', token });
+  assert.deepEqual(await api.request('/v1/account', {
+    method: 'DELETE', token, body: {code:deletion.body.devCode},
+  }), { status: 200, body: {} });
   expectError(await api.request('/v1/state', { token }), 401, 'UNAUTHORIZED');
   expectError(await api.request('/v1/state', { token: otherDevice.token }), 401, 'UNAUTHORIZED');
   expectError(await api.verify(owner, challenge.body.devCode), 400, 'INVALID_CODE');
@@ -514,4 +577,350 @@ test('analysis validates input, enforces per-account quotas and forwards owned s
   expectError(await run(identify), 429, 'ANALYZE_LIMIT');
   api.advance(86_400_000);
   assert.equal((await run(identify)).status, 200);
+});
+
+test('calendar notes and completion log are private, persistent and removed with a plant', async (t) => {
+  const api = await fixture(t);
+  const { token } = await api.signIn();
+  const other = (await api.signIn('other@example.test')).token;
+  const call = (path, method, body, session = token) => api.request(path, { method, token: session, body });
+  const garden = await call('/v1/plants', 'POST', { speciesId: plant.speciesId, name: plant.name, requestId: 'p' });
+  const plantId = garden.body.plants[0].id;
+  const note = { plantId, day: '2026-02-01', text: 'Полить', requestId: 'n' };
+  const create = (body, session) => call('/v1/notes', 'POST', body, session);
+  assert.equal((await create({ ...note, day: '2026-02-30' })).status, 400);
+  assert.equal((await create(note, other)).status, 404);
+  const saved = await create(note);
+  assert.deepEqual((await create(note)).body.notes, saved.body.notes);
+  const path = '/v1/notes/' + saved.body.notes[0].id;
+  assert.equal((await call(path, 'PATCH', { done: true }, other)).status, 404);
+  assert.equal((await call(path, 'DELETE', undefined, other)).status, 404);
+  assert.equal((await call(path, 'PATCH', { done: 'true' })).status, 400);
+  assert.equal((await call(path, 'PATCH', { text: 'Проверить грунт' })).body.notes[0].text, 'Проверить грунт');
+  assert.equal((await call(path, 'PATCH', { done: true })).body.notes[0].done, true);
+  assert.equal((await call(path, 'DELETE')).body.notes.length, 0);
+  await create({ ...note, requestId: 'n2' });
+  const complete = () => call('/v1/tasks/' + garden.body.tasks[0].id + '/complete', 'POST', { requestId: 'c' });
+  await complete();
+  assert.deepEqual((await complete()).body.completed, [{ plantId, day: garden.body.today, type: 'water' }]);
+  const foreign = (await api.request('/v1/state', { token: other })).body;
+  assert.deepEqual(foreign.notes, []);
+  assert.deepEqual(foreign.completed, []);
+  const deleted = (await call('/v1/plants/' + plantId, 'DELETE')).body;
+  assert.deepEqual(deleted.notes, []);
+  assert.deepEqual(deleted.completed, []);
+});
+
+test('reminder filters survive profile edits and do not remove tasks', async t => {
+  const api = await fixture(t);
+  const { token } = await api.signIn();
+  const created = await addPlant(api, token, 'reminders');
+  const save = body => api.request('/v1/profile', { method: 'PATCH', token, body });
+  assert.equal((await save({ reminderTypes: ['feed', 'repot'] })).status, 200);
+  const edited = await save({ reminderTime: '13:10' });
+  assert.deepEqual(edited.body.profile.reminderTypes, ['feed', 'repot']);
+  assert.deepEqual(edited.body.tasks, created.body.tasks);
+  for (const reminderTypes of [[], ['water','water'], 'feed', ['light'], [null]]) {
+    expectError(await save({ reminderTypes }), 400, 'INVALID_INPUT');
+  }
+  const reloaded = await api.request('/v1/state', {token});
+  assert.deepEqual(reloaded.body.profile.reminderTypes, ['feed','repot']);
+});
+
+test('an existing garden keeps its schedule and selected categories after migration and restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'plantai-reminder-test-'));
+  const dbPath = join(root, 'test.sqlite');
+  t.after(async () => {
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { await unlink(dbPath + suffix); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    await removeEmptyTestDir(root);
+  });
+  const previous = new DatabaseSync(dbPath);
+  try {
+    previous.exec("CREATE TABLE accounts (id INTEGER PRIMARY KEY, email TEXT UNIQUE, city TEXT, time_zone TEXT, reminder_time TEXT, reminders_enabled INTEGER, period_end TEXT, auto_renew INTEGER) STRICT");
+    previous.prepare("INSERT INTO accounts VALUES (1, ?, '', 'Europe/Moscow', '13:25', 1, NULL, 0)").run(owner);
+  } finally { previous.close(); }
+  for (const expected of [['water','feed','repot'], ['repot']]) {
+    const store = openDatabase({ dbPath }, catalog);
+    try {
+      const {profile} = store.state(1, Date.now(), true);
+      assert.equal(profile.reminderTime, '13:25');
+      assert.deepEqual(profile.reminderTypes, expected);
+      store.updateProfile(1, { reminderTypes: ['repot'] });
+    } finally { store.close(); }
+  }
+});
+
+test('actual catalog answers, article links and follow-ups persist over the local HTTP API', async t => {
+  const { catalog: actual } = await import('../src/catalog.mjs');
+  const api = await fixture(t, {catalog:actual});
+  const { token } = await api.signIn();
+  const garden = await addPlant(api, token, 'new-monstera', { ...plant, speciesId:'monstera-deliciosa' });
+  assert.equal(garden.status, 200);
+  const url = '/v1/plants/' + garden.body.plants[0].id + '/questions';
+  const ask = async (requestId, question) => {
+    const reply = await api.request(url, { method:'POST', token, body:{requestId, question} });
+    assert.equal(reply.status, 200);
+    return reply.body.answer;
+  };
+  const leaf = await ask('leaf', 'Почему желтеют листья?');
+  assert.equal(leaf.origin, 'catalog');
+  assert.equal(leaf.sources[0].url, 'https://extension.umd.edu/resource/yellowing-leaves-indoor-plants');
+  const greeting = await ask('hello', 'как дела?');
+  assert.equal(greeting.status, 'greeting');
+  const care = await ask('water', 'Как понять, что пора поливать?');
+  const species = actual.species.find(s => s.id === 'monstera-deliciosa');
+  assert.equal(care.sources[0].url, species.source);
+  const winter = await ask('winter','А зимой?');
+  assert.match(winter.sections[0].text, /раз в 12 дней/);
+  assert.equal(winter.sections[1].text, species.care.water);
+  assert.doesNotMatch(winter.sections.map(s=>s.text).join(' '), /подкорм/);
+  const history = await api.request(url, { token });
+  assert.deepEqual(history.body.questions.map(q => q.answer), [leaf,greeting,care,winter]);
+});
+
+test('winter pause preserves custom feeding intervals in calendar answers and summer follow-ups', async t => {
+  const { catalog: actual } = await import('../src/catalog.mjs');
+  const api = await fixture(t, { catalog: actual, time: '2026-10-24T09:00:00Z' });
+  const { token } = await api.signIn();
+  const garden = await addPlant(api, token, 'pot', { ...plant, speciesId: 'monstera-deliciosa' });
+  const feed = garden.body.tasks.find(task => task.type === 'feed');
+  const edit = await api.request('/v1/tasks/' + feed.id, { method: 'PATCH', token, body: { intervalDays: 21 } });
+  assert.equal(edit.status, 200);
+  const ask = async (requestId, question) => {
+    const res = await api.request('/v1/plants/' + feed.plantId + '/questions', {
+      method: 'POST', token, body: { requestId, question },
+    });
+    assert.equal(res.status, 200);
+    return res.body.answer.sections.map(s => s.text).join(' ');
+  };
+  assert.match(await ask('before', 'Как часто подкармливать зимой?'), /на паузе.*21 день/);
+  api.setTime('2026-11-04T12:00:00Z');
+  const winter = await api.request('/v1/state', { token });
+  assert.ok(!winter.body.tasks.some(task => task.type === 'feed'));
+  assert.match(await ask('winter', 'Как часто подкармливать?'), /на паузе.*21 день/);
+  const summer = await ask('summer', 'А летом?');
+  assert.match(summer, /раз в 21 день/);
+  assert.doesNotMatch(summer, /28 дней|на паузе|Ближайшая проверка/);
+});
+
+test('only distinct wet days for a due watering task suggest a longer interval, never change it', async t => {
+  const api = await fixture(t, { time: '2026-06-01T09:00:00Z' });
+  const { token } = await api.signIn();
+  const { token: other } = await api.signIn('other@example.test');
+  const water = state => state.tasks.find(task => task.type === 'water');
+  const garden = await addPlant(api, token, 'garden');
+  const path = '/v1/tasks/' + water(garden.body).id;
+  const post = (action, requestId, auth = token) =>
+    api.request(path + '/' + action, { method: 'POST', token: auth, body: { requestId } });
+  const act = async (action, requestId) => {
+    const response = await post(action, requestId);
+    assert.equal(response.status, 200);
+    return water(response.body);
+  };
+  expectError(await post('wet', 'early'), 409, 'NOT_DUE');
+  expectError(await post('wet', 'other', other), 404, 'TASK_NOT_FOUND');
+  const feed = garden.body.tasks.find(task => task.type === 'feed');
+  expectError(await api.request('/v1/tasks/' + feed.id + '/wet', {
+    method: 'POST', token, body: { requestId: 'wrong' },
+  }), 400, 'INVALID_INPUT');
+  await act('snooze', 'normal');
+  api.setTime('2026-06-09T20:59:00Z');
+  const first = await act('wet', 'wet-1');
+  assert.equal(first.dueDate, '2026-06-10');
+  assert.equal(first.suggestedIntervalDays, undefined);
+  assert.deepEqual(await act('wet', 'repeat-same-day'), first);
+  api.advance(120_000); // Midnight in Moscow.
+  assert.deepEqual(await act('wet', 'wet-1'), first);
+  const suggestion = await act('wet', 'wet-2');
+  assert.equal(suggestion.intervalDays, 7);
+  assert.equal(suggestion.suggestedIntervalDays, 8);
+  assert.equal(suggestion.dueDate, '2026-06-11');
+  assert.deepEqual((await api.request('/v1/state', { token })).body.completed, []);
+  expectError(await post('dismiss', 'dismiss-other', other), 404, 'TASK_NOT_FOUND');
+  const dismissed = await act('dismiss', 'dismiss');
+  assert.equal(dismissed.suggestedIntervalDays, undefined);
+  assert.equal(dismissed.intervalDays, 7);
+  assert.equal(dismissed.dueDate, '2026-06-11');
+  assert.deepEqual(await act('dismiss', 'dismiss'), dismissed);
+  api.advance(86_400_000);
+  assert.equal((await act('wet', 'wet-3')).suggestedIntervalDays, undefined);
+  await act('complete', 'done');
+  api.advance(7 * 86_400_000);
+  const next = await act('wet', 'wet-4');
+  assert.equal(next.suggestedIntervalDays, 8);
+  const applied = await api.request(path, { method: 'PATCH', token, body: { intervalDays: next.suggestedIntervalDays } });
+  assert.equal(water(applied.body).intervalDays, 8);
+  assert.equal(water(applied.body).suggestedIntervalDays, undefined);
+  assert.equal(water(applied.body).dueDate, '2026-06-19');
+});
+
+test('0.8.6 moisture records survive upgrade and a second database open', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'plantai-water-migration-'));
+  const dbPath = join(root, 'test.sqlite');
+  t.after(async () => {
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { await unlink(dbPath + suffix); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    await removeEmptyTestDir(root);
+  });
+  const legacy = new DatabaseSync(dbPath);
+  try {
+    legacy.exec(`CREATE TABLE water_feedback (
+      task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+      wet_interval INTEGER NOT NULL CHECK (wet_interval BETWEEN 1 AND 3650),
+      wet_day TEXT NOT NULL, previous_wet_day TEXT CHECK (previous_wet_day < wet_day)
+    ) STRICT;`);
+    legacy.exec("PRAGMA foreign_keys = OFF");
+    legacy.exec("INSERT INTO water_feedback VALUES ('test-task',7,'2026-06-11','2026-06-10')");
+  } finally { legacy.close(); }
+  for (let i=0;i<2;i++) {
+    const store = openDatabase({ dbPath }, catalog);
+    store.close();
+    const db = new DatabaseSync(dbPath);
+    try {
+      const row = db.prepare("SELECT * FROM water_feedback WHERE task_id = 'test-task'").get();
+      assert.equal(row.moisture,'wet');
+      assert.equal(row.observed_interval,7);
+      assert.equal(row.observed_day,'2026-06-11');
+      assert.equal(row.previous_day,'2026-06-10');
+    } finally { db.close(); }
+  }
+});
+
+test('confirmed early watering suggests a shorter interval only after two different cycles', async t => {
+  const api = await fixture(t, {time:'2026-06-01T12:00:00Z'});
+  const {token} = await api.signIn();
+  const garden = await addPlant(api,token,'early-garden');
+  const water = state => state.tasks.find(x => x.type === 'water');
+  const path = '/v1/tasks/' + water(garden.body).id;
+  const post = (action, requestId) => api.request(path + '/' + action, {method:'POST',token,body:{requestId}});
+  expectError(await post('dry','same-day'),409,'NOT_EARLY');
+  api.advance(5 * 86_400_000);
+  const first = await post('dry','early-1');
+  assert.equal(first.status,200);
+  assert.equal(water(first.body).lastMoisture,'dry');
+  assert.equal(water(first.body).dueDate,'2026-06-13');
+  assert.equal(water(first.body).suggestedIntervalDays,undefined);
+  assert.equal(first.body.completed.length,1);
+  assert.deepEqual((await post('dry','second-tap')).body,first.body);
+  api.advance(5 * 86_400_000);
+  assert.equal(water((await api.request('/v1/state',{token})).body).canReportDry,true);
+  const second = await post('dry','early-2');
+  assert.equal(second.status,200);
+  assert.equal(second.body.completed.length,2);
+  assert.equal(water(second.body).intervalDays,7);
+  assert.equal(water(second.body).suggestedIntervalDays,6);
+  assert.equal(water(second.body).dueDate,'2026-06-18');
+  const accepted = await api.request(path,{token,method:'PATCH',body:{intervalDays:6}});
+  assert.equal(water(accepted.body).dueDate,'2026-06-17');
+  assert.equal(water(accepted.body).suggestedIntervalDays,undefined);
+  assert.equal(water(accepted.body).lastMoisture,undefined);
+});
+
+test('early watering excludes snoozes, different signals, other plants and ordinary completion', async t => {
+  const api = await fixture(t,{time:'2026-06-01T12:00:00Z'});
+  const {token} = await api.signIn();
+  const other = (await api.signIn('other@example.test')).token;
+  const garden = await addPlant(api,token,'separate');
+  const id = garden.body.tasks.find(x => x.type === 'water').id;
+  const feed = garden.body.tasks.find(x => x.type === 'feed').id;
+  await addPlant(api,token,'other-pot');
+  const post = (action,requestId,task=id,auth=token) =>
+    api.request('/v1/tasks/'+task+'/'+action,{method:'POST',token:auth,body:{requestId}});
+  api.advance(3 * 86_400_000);
+  expectError(await post('dry','foreign',id,other),404,'TASK_NOT_FOUND');
+  expectError(await post('dry','wrong-kind',feed),400,'INVALID_INPUT');
+  await post('complete','ordinary');
+  api.advance(5 * 86_400_000);
+  const first = await post('dry','early');
+  assert.equal(first.status,200);
+  assert.ok(first.body.tasks.every(x => !x.suggestedIntervalDays));
+  assert.ok(first.body.tasks.filter(x => x.id !== id).every(x=>!x.lastMoisture));
+  api.advance(7 * 86_400_000);
+  await post('snooze','postpone');
+  expectError(await post('dry','late'),409,'NOT_EARLY');
+  api.advance(86_400_000);
+  const wet = await post('wet','wet');
+  assert.equal(wet.status,200);
+  assert.ok(wet.body.tasks.every(x => !x.suggestedIntervalDays));
+  api.advance(86_400_000);
+  await post('complete','done');
+  api.advance(4 * 86_400_000);
+  const dry = await post('dry','dry');
+  assert.equal(dry.status,200);
+  assert.ok(dry.body.tasks.every(x => !x.suggestedIntervalDays));
+});
+
+test('wet feedback expires and does not transfer to another pot or a new seasonal interval', async t => {
+  const api = await fixture(t, { time: '2026-07-01T12:00:00Z' });
+  let { token } = await api.signIn();
+  const garden = await addPlant(api, token, 'first');
+  await addPlant(api, token, 'second');
+  const id = garden.body.tasks.find(task => task.type === 'water').id;
+  const wet = async requestId => {
+    const response = await api.request('/v1/tasks/' + id + '/wet', { method: 'POST', token, body: { requestId } });
+    assert.equal(response.status, 200);
+    assert.ok(response.body.tasks.every(t => t.id === id || t.suggestedIntervalDays === undefined));
+    return response.body.tasks.find(t => t.id === id);
+  };
+  api.setTime('2026-07-08T12:00:00Z');
+  assert.equal((await wet('first-day')).suggestedIntervalDays, undefined);
+  api.setTime('2026-10-30T12:00:00Z');
+  ({ token } = await api.signIn());
+  assert.equal((await wet('months-later')).suggestedIntervalDays, undefined);
+  api.advance(86_400_000);
+  assert.equal((await wet('october')).suggestedIntervalDays, 8);
+  api.advance(86_400_000);
+  const winter = await wet('november');
+  assert.equal(winter.intervalDays, 12);
+  assert.equal(winter.suggestedIntervalDays, undefined);
+  api.advance(86_400_000);
+  assert.equal((await wet('again')).suggestedIntervalDays, 13);
+});
+
+test('calendar answers match season, personal interval, snooze and completion for each pot', async t => {
+  const { catalog: actual } = await import('../src/catalog.mjs');
+  const api = await fixture(t, {catalog:actual, time:'2026-10-11T12:00:00Z'});
+  const { token } = await api.signIn();
+  const sample = {...plant, speciesId:'monstera-deliciosa'};
+  const first = await addPlant(api,token,'new-one',sample);
+  const id = first.body.plants[0].id;
+  const second = await addPlant(api,token,'new-two',{...sample,name:'Малышка'});
+  const other = second.body.plants.find(p => p.id !== id).id;
+  const task = first.body.tasks.find(t => t.type === 'water');
+  assert.equal(task.intervalDays,7);
+  const profile = await api.request('/v1/profile',{method:'PATCH',token,body:{timeZone:'Asia/Yekaterinburg'}});
+  assert.equal(profile.body.profile.city,'');
+  assert.equal(profile.body.tasks.find(t => t.id === task.id).intervalDays,12);
+  assert.ok(!profile.body.tasks.some(t => t.type === 'feed'));
+  const ask = async (pot,requestId,question='Как часто поливать?') => {
+    const r = await api.request('/v1/plants/'+pot+'/questions',{method:'POST',token,body:{requestId,question}});
+    assert.equal(r.status,200);
+    return r.body.answer.sections.map(s=>s.text).join(' ');
+  };
+  const initial = await ask(id,'initial');
+  assert.match(initial,/раз в 12 дней/);
+  assert.match(initial,/23 октября/);
+  assert.doesNotMatch(initial,/\.\./);
+  assert.match(await ask(id,'winter-feed','Как часто удобрять?'),/на паузе/);
+  const path = '/v1/tasks/'+task.id;
+  await api.request(path,{method:'PATCH',token,body:{intervalDays:4}});
+  const custom = await ask(id,'custom');
+  assert.match(custom,/раз в 4 дня/);
+  assert.match(custom,/15 октября/);
+  assert.doesNotMatch(custom,/12 дней/);
+  assert.equal(await ask(id,'initial'),initial);
+  assert.equal(await ask(other,'different'),initial);
+  await api.request(path+'/snooze',{method:'POST',token,body:{requestId:'snooze-monstera'}});
+  assert.match(await ask(id,'later','Когда следующий полив?'),/16 октября/);
+  await api.request(path+'/complete',{method:'POST',token,body:{requestId:'done-monstera'}});
+  assert.match(await ask(id,'done'),/15 октября/);
+  const reset = await api.request(path,{method:'PATCH',token,body:{intervalDays:12}});
+  assert.equal(reset.status,200);
+  assert.match(await ask(id,'auto'),/раз в 12 дней/);
+  const warm = await api.request('/v1/profile',{method:'PATCH',token,body:{timeZone:'Europe/Moscow'}});
+  assert.equal(warm.body.tasks.find(t => t.id === task.id).intervalDays,7);
+  assert.match(await ask(id,'season'),/18 октября/);
 });

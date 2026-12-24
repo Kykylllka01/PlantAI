@@ -45,6 +45,10 @@ export function loadConfig(env = process.env) {
       pass: smtpPass,
       from: env.PLANTAI_SMTP_FROM ?? env.SMTP_FROM ?? smtpUser,
     },
+    advice: {
+      apiKey: env.DEEPSEEK_API_KEY || env.PLANTAI_VISION_API_KEY,
+      model: env.PLANTAI_ADVICE_MODEL || env.DEEPSEEK_MODEL || 'deepseek-flash',
+    },
     vision: {
       apiKey: env.PLANTAI_VISION_API_KEY || env.DEEPSEEK_API_KEY,
       model: env.PLANTAI_VISION_MODEL || env.DEEPSEEK_MODEL || 'deepseek-flash',

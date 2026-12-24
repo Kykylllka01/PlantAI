@@ -32,3 +32,13 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local research data, app previews and generated files
+/server/fixtures/recognition/*.jpg
+/graphify-out/
+/outputs/
+/.claude/
+/.codex/
+*.hprof
+*.dmp
+*.pyc

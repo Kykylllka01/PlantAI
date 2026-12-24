@@ -5,7 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -23,8 +25,32 @@ class ApiFailure(val code: String, message: String) : IOException(message)
 
 internal class PlantApi(private val store: LocalStore, val endpoint: String) {
     suspend fun call(path: String, method: String = "GET", body: JSONObject? = null): JSONObject =
+        request(path, method, body)
+
+    // Called from a lifecycle-bound effect. A delayed logout must never use a new user's token.
+    suspend fun retryLogouts() = withContext(Dispatchers.IO) {
+        var wait = 5_000L
+        while (store.endpoint == endpoint) {
+            val previous = store.pendingLogout(endpoint) ?: break
+            try {
+                request("/v1/auth/logout", "POST", null, previous)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: IOException) {
+                if (failure !is ApiFailure || failure.code !in setOf("UNAUTHORIZED", "SESSION_EXPIRED", "HTTP_401")) {
+                    delay(wait)
+                    wait = minOf(300_000L, wait * 2)
+                    continue
+                }
+            }
+            if (!store.forgetLogout(endpoint, previous)) break
+        }
+    }
+
+    private suspend fun request(path: String, method: String, body: JSONObject?, logoutToken: String? = null): JSONObject =
         withContext(Dispatchers.IO) {
             if (endpoint.isBlank()) throw ApiFailure("NO_SERVER", "Укажите адрес сервера PlantAI.")
+            val started = System.currentTimeMillis()
             val connection = URI(endpoint + path).toURL().openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = method
@@ -37,10 +63,12 @@ internal class PlantApi(private val store: LocalStore, val endpoint: String) {
                     else -> 12_000
                 }
                 connection.setRequestProperty("Accept", "application/json")
-                if (path !in setOf("/v1/auth/code", "/v1/auth/verify")) {
-                    val session = store.token(endpoint) ?: throw ApiFailure("UNAUTHORIZED", "Войдите в аккаунт.")
-                    connection.setRequestProperty("Authorization", "Bearer $session")
+                val session = when {
+                    logoutToken != null -> logoutToken
+                    path in setOf("/v1/auth/code", "/v1/auth/verify") -> null
+                    else -> store.token(endpoint) ?: throw ApiFailure("UNAUTHORIZED", "Войдите в аккаунт.")
                 }
+                if (session != null) connection.setRequestProperty("Authorization", "Bearer $session")
                 if (body != null) {
                     val bytes = body.toString().toByteArray(Charsets.UTF_8)
                     connection.doOutput = true
@@ -64,6 +92,11 @@ internal class PlantApi(private val store: LocalStore, val endpoint: String) {
                 if (json == null || path == "/v1/state" && !json.isAccountState()) {
                     throw ApiFailure("INVALID_RESPONSE", "Сервер вернул неожиданный ответ.")
                 }
+                if (path == "/v1/state" && session != null) {
+                    connection.getHeaderField("X-PlantAI-Session-TTL")?.toLongOrNull()?.let { ttl ->
+                        store.confirmSession(endpoint, session, started, ttl)
+                    }
+                }
                 json
             } catch (failure: ApiFailure) {
                 throw failure
@@ -84,7 +117,8 @@ internal class PlantApi(private val store: LocalStore, val endpoint: String) {
 internal class LocalStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("plantai-session", Context.MODE_PRIVATE)
-    private val snapshot = AtomicFile(File(app.noBackupFilesDir, "garden.json"))
+    private val legacySnapshot = AtomicFile(File(app.noBackupFilesDir, "garden.json"))
+    private val snapshot = AtomicFile(File(app.noBackupFilesDir, "garden.enc"))
 
     val fixedEndpoint = !BuildConfig.DEBUG && BuildConfig.PLANTAI_API_URL.startsWith("https://")
 
@@ -102,34 +136,80 @@ internal class LocalStore(context: Context) {
                 "Укажите адрес HTTPS или локальный адрес для тестирования по USB."
             }
             if (endpoint != parsed.toString()) synchronized(snapshotLock) {
-                clear()
+                check(clear(revoke = true)) { "Не удалось завершить предыдущий сеанс." }
                 check(prefs.edit().putString("endpoint", parsed.toString()).commit()) {
                     "Не удалось сохранить адрес сервера."
                 }
             }
         }
 
-    fun token(forEndpoint: String = endpoint): String? = runCatching {
+    private data class Session(val token: String, val expiresAt: Long?)
+
+    // Untimed v1 tokens can authenticate to the original server, but cannot unlock offline data.
+    private fun session(forEndpoint: String): Session? = runCatching {
         val stored = prefs.getString("session", null) ?: return null
-        // Sessions from the first APK used its explicit host or the original USB default.
         val origin = prefs.getString("session-origin", null)
             ?: prefs.getString("endpoint", "http://127.0.0.1:8787")
         if (origin != forEndpoint) return null
-        val packed = Base64.decode(stored, Base64.NO_WRAP)
-        require(packed.size > 12)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
-        cipher.doFinal(packed.copyOfRange(12, packed.size)).toString(Charsets.UTF_8)
+        if (!stored.startsWith("v2:")) {
+            Session(decrypt(Base64.decode(stored, Base64.NO_WRAP), null), null)
+        } else {
+            val value = JSONObject(decrypt(Base64.decode(stored.drop(3), Base64.NO_WRAP), "session:$origin"))
+            val expiry = value.getLong("expiresAt")
+            if (expiry - System.currentTimeMillis() !in 1L..SESSION_MS) return null
+            Session(value.getString("token"), expiry)
+        }
     }.getOrNull()
+
+    fun token(forEndpoint: String = endpoint): String? = synchronized(snapshotLock) { session(forEndpoint)?.token }
+
+    fun remainingSessionMillis(): Long = synchronized(snapshotLock) {
+        val active = session(endpoint) ?: return@synchronized 0L
+        active.expiresAt?.let { (it - System.currentTimeMillis()).coerceAtLeast(0L) } ?: SESSION_MS
+    }
 
     fun saveToken(token: String, origin: String) = synchronized(snapshotLock) {
         require(origin == endpoint) { "Адрес сервера изменился. Войдите повторно." }
+        check(deleteSnapshots()) { "Не удалось удалить предыдущую копию сада." }
+        persistSession(origin, token, System.currentTimeMillis() + SESSION_MS)
+    }
+
+    fun confirmSession(origin: String, token: String, started: Long, ttl: Long) = synchronized(snapshotLock) {
+        val active = session(origin) ?: return@synchronized
+        if (origin != endpoint || token != active.token) return@synchronized
+        // The server returns a duration. Count network latency against it, never renew on read.
+        val expiry = minOf(active.expiresAt ?: Long.MAX_VALUE, started + ttl.coerceIn(0L, SESSION_MS))
+        if (expiry <= System.currentTimeMillis()) throw ApiFailure("SESSION_EXPIRED", "Войдите в аккаунт.")
+        if (active.expiresAt == null || active.expiresAt - expiry > 1_000L) {
+            persistSession(origin, token, expiry)
+        }
+    }
+
+    private fun persistSession(origin: String, token: String, expiry: Long) {
+        val value = JSONObject().put("token", token).put("expiresAt", expiry)
+        val encoded = try {
+            Base64.encodeToString(encrypt(value.toString(), "session:$origin"), Base64.NO_WRAP)
+        } catch (_: Exception) {
+            throw ApiFailure("LOCAL_STORAGE", "Не удалось защитить вход на устройстве.")
+        }
+        if (!prefs.edit().putString("session", "v2:$encoded").putString("session-origin", origin).commit()) {
+            throw ApiFailure("LOCAL_STORAGE", "Не удалось сохранить вход на устройстве.")
+        }
+    }
+
+    private fun encrypt(value: String, context: String): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        snapshot.delete()
-        check(prefs.edit().putString("session", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .putString("session-origin", origin).commit()) { "Не удалось сохранить вход на устройстве." }
+        cipher.updateAAD(context.toByteArray(Charsets.UTF_8))
+        return cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun decrypt(value: ByteArray, context: String?): String {
+        require(value.size >= IV_SIZE + 16)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, value, 0, IV_SIZE))
+        if (context != null) cipher.updateAAD(context.toByteArray(Charsets.UTF_8))
+        return cipher.doFinal(value, IV_SIZE, value.size - IV_SIZE).toString(Charsets.UTF_8)
     }
 
     private fun key(): SecretKey {
@@ -146,16 +226,28 @@ internal class LocalStore(context: Context) {
     }
 
     fun readState(): JSONObject? = synchronized(snapshotLock) {
-        if (token() == null) return@synchronized null
-        runCatching { JSONObject(snapshot.readFully().toString(Charsets.UTF_8)) }.getOrNull()
+        // The old cache has no authenticated owner. Refresh from /state instead of trusting it.
+        legacySnapshot.delete()
+        val active = session(endpoint)
+        if (active?.expiresAt == null) {
+            snapshot.delete()
+            return@synchronized null
+        }
+        runCatching { JSONObject(decrypt(snapshot.readFully(), "garden:$endpoint:${active.token}")) }.getOrNull()
             ?.takeIf { it.isAccountState() }
     }
 
     fun saveState(state: JSONObject, expectedToken: String): Boolean = synchronized(snapshotLock) {
-        if (token() != expectedToken) return@synchronized false
+        val active = session(endpoint)
+        if (active?.expiresAt == null || active.token != expectedToken) return@synchronized false
+        val encrypted = try {
+            encrypt(state.toString(), "garden:$endpoint:$expectedToken")
+        } catch (failure: Exception) {
+            throw IOException("Не удалось защитить копию сада.", failure)
+        }
         val stream = snapshot.startWrite()
         try {
-            stream.write(state.toString().toByteArray(Charsets.UTF_8))
+            stream.write(encrypted)
             snapshot.finishWrite(stream)
         } catch (failure: Exception) {
             snapshot.failWrite(stream)
@@ -164,16 +256,68 @@ internal class LocalStore(context: Context) {
         true
     }
 
-    // Persist session removal before returning from sign-out.
-    @android.annotation.SuppressLint("ApplySharedPref")
-    fun clear() = synchronized(snapshotLock) {
-        prefs.edit().remove("session").remove("session-origin").commit()
+    private fun deleteSnapshots(): Boolean {
+        legacySnapshot.delete()
         snapshot.delete()
-        File(app.cacheDir, "photos").listFiles()?.forEach { if (it.isFile) it.delete() }
+        return listOf(legacySnapshot, snapshot).all { file ->
+            listOf("", ".bak", ".new").none { suffix -> File(file.baseFile.path + suffix).exists() }
+        }
+    }
+
+    private data class Revocation(val encoded: String, val origin: String, val token: String, val expiresAt: Long)
+
+    private fun revocations(): List<Revocation> {
+        val now = System.currentTimeMillis()
+        return prefs.getStringSet(LOGOUTS, emptySet()).orEmpty().mapNotNull { encoded ->
+            runCatching {
+                val item = JSONObject(decrypt(Base64.decode(encoded, Base64.NO_WRAP), LOGOUTS))
+                Revocation(encoded, item.getString("origin"), item.getString("token"), item.getLong("expiresAt"))
+            }.getOrNull()?.takeIf { it.expiresAt > now }
+        }
+    }
+
+    fun pendingLogout(origin: String): String? = synchronized(snapshotLock) {
+        val pending = revocations()
+        if (pending.size != prefs.getStringSet(LOGOUTS, emptySet()).orEmpty().size) {
+            prefs.edit().putStringSet(LOGOUTS, pending.map { it.encoded }.toSet()).apply()
+        }
+        pending.firstOrNull { it.origin == origin }?.token
+    }
+
+    fun forgetLogout(origin: String, token: String): Boolean = synchronized(snapshotLock) {
+        val remaining = revocations().filterNot { it.origin == origin && it.token == token }.map { it.encoded }
+        prefs.edit().putStringSet(LOGOUTS, remaining.toSet()).commit()
+    }
+
+    // Remove local access and persist the encrypted, logout-only retry in one commit.
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun clear(revoke: Boolean = false): Boolean = synchronized(snapshotLock) {
+        val editor = prefs.edit().remove("session").remove("session-origin")
+        val active = if (revoke) session(endpoint) else null
+        val queued = active == null || runCatching {
+            val pending = revocations().sortedByDescending { it.expiresAt }.take(4).map { it.encoded }
+            val item = JSONObject().put("origin", endpoint).put("token", active.token)
+                .put("expiresAt", active.expiresAt ?: (System.currentTimeMillis() + SESSION_MS))
+            val encoded = Base64.encodeToString(encrypt(item.toString(), LOGOUTS), Base64.NO_WRAP)
+            editor.putStringSet(LOGOUTS, (pending + encoded).toSet())
+        }.isSuccess
+        val committed = editor.commit()
+        val deleted = deleteSnapshots()
+        val directory = File(app.cacheDir, "photos")
+        var cleaned = true
+        if (directory.exists()) {
+            val photos = directory.listFiles()
+            if (photos == null) cleaned = false
+            else for (file in photos) if (file.isFile && !file.delete()) cleaned = false
+        }
+        queued && committed && deleted && cleaned
     }
 
     companion object {
         private val snapshotLock = Any()
+        private const val SESSION_MS = 30L * 24 * 60 * 60 * 1000
+        private const val IV_SIZE = 12
+        private const val LOGOUTS = "pending-logouts-v1"
     }
 }
 

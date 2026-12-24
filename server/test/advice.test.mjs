@@ -83,11 +83,49 @@ test('invented evidence, unverified source IDs and model-written web links never
   }
 });
 
-test('failed search surfaces a retryable error even when the catalog page is available', async () => {
+test('failed search and unusable completion yield a retryable error without local care text', async () => {
   const fetchImpl = async (url) => new URL(url).pathname === '/v1/tools/search'
     ? new Response(null, { status: 503 })
     : Response.json({ title: 'NC State Extension', content: evidence });
   await assert.rejects(() => answerPlantQuestion(input, { apiKey: 'fixture', fetchImpl }), {
     code: 'ADVICE_UNAVAILABLE',
   });
+});
+
+test('catalog fallback covers leaf symptoms and care without sending a question to a provider', async () => {
+  const { catalog } = await import('../src/catalog.mjs');
+  const species = catalog.species.find(item => item.id === 'monstera-deliciosa');
+  const ask = question => answerPlantQuestion({ species, question, symptoms: catalog.symptoms });
+  const result = await ask('Почему желтеют листья?');
+  const yellow = catalog.symptoms.find(item => item.id === 'yellow-leaves');
+  assert.equal(result.origin, 'catalog');
+  assert.deepEqual(result.sections.map(s => s.text), yellow.steps);
+  assert.equal(result.sources[0].url, yellow.source);
+  assert.equal((await ask('Как понять, что пора поливать?')).sections[0].text, species.care.water);
+  assert.equal((await ask('Когда пересаживать?')).sections[0].text, species.care.repot);
+  assert.equal((await ask('как дела?')).status, 'greeting');
+  assert.equal((await ask('Непонятный вопрос')).status, 'insufficient');
+});
+
+test('if search fails, available chat completions can still verify catalog evidence', async () => {
+  const data = { ...input, species: { ...input.species, care: { winter: evidence } } };
+  let completions = 0;
+  const fetchImpl = async (url, opts) => {
+    if (!url.endsWith('/chat/completions')) return new Response(null, {status:503});
+    const request = JSON.parse(opts.body);
+    assert.equal(request.model, 'fixture-model');
+    const context = JSON.parse(request.messages[1].content);
+    if (!completions++) assert.equal(context.sources[0].text, evidence);
+    const result = context.sections ? {approved:[0]} : {status:'answered', sections:[
+      {text:'Проверьте грунт перед следующим поливом.',support:[{source:'S1',quote:evidence}]}
+    ]};
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]});
+  };
+  const result = await answerPlantQuestion(data, { apiKey:'fixture', model:'fixture-model', fetchImpl });
+  assert.equal(completions, 2);
+  assert.equal(result.sections[0].text, 'Проверьте грунт перед следующим поливом.');
+  const fallback = await answerPlantQuestion(data, { apiKey:'fixture', fetchImpl:async () => { throw Error('offline'); } });
+  assert.equal(fallback.origin, 'catalog');
+  assert.equal(fallback.sections[0].text, evidence);
+  assert.equal(fallback.sources[0].url, source);
 });

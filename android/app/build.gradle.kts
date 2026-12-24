@@ -14,8 +14,8 @@ android {
         applicationId = "ru.plantai.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.6.1"
+        versionCode = 21
+        versionName = "0.8.8"
         val endpoint = providers.environmentVariable("PLANTAI_API_URL").orNull.orEmpty().trim().trimEnd('/')
         if (endpoint.isNotEmpty()) {
             val uri = URI(endpoint)

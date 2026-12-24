@@ -5,6 +5,7 @@ import { analyze } from '../src/vision.mjs';
 import { catalog } from '../src/catalog.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { createVisualRecognizer } from '../src/visual-recognition.mjs';
+import { diagnosisSummary, scoreVisionCase } from './vision-metrics.mjs';
 
 const { vision } = loadConfig();
 const recognizer = vision.visualModelPath &&
@@ -43,19 +44,11 @@ async function check(entry) {
             remoteCalls++;
             return fetch(url, init);
         } });
-        const validStatus = entry.expectedStatuses.includes(result.status);
-        const ids = result.candidateIds ?? result.symptomIds ?? [];
-        const matchesExpectedId = entry.kind === 'identify'
-            ? ids[0] === entry.expectedId
-            : ids.includes(entry.expectedId);
-        const validId = result.status !== 'result' || entry.expectedId == null || matchesExpectedId;
-        const validSet = entry.allowedIds == null || ids.every((id) => entry.allowedIds.includes(id));
         return {
-            name: entry.name, status: result.status, ids,
-            passed: validStatus && validId && validSet, remoteCalls, visualChecked, durationMs: Date.now() - started
+            ...scoreVisionCase(entry, result), remoteCalls, visualChecked, durationMs: Date.now() - started
         };
     } catch (error) {
-        return { name: entry.name, passed: false, code: error.code ?? 'FAILED',
+        return { kind: entry.kind, name: entry.name, passed: false, code: error.code ?? 'FAILED',
             remoteCalls, visualChecked, durationMs: Date.now() - started };
     }
 }
@@ -81,6 +74,7 @@ const passed = results.filter((result) => result.passed).length;
 const durations = results.map(({ durationMs }) => durationMs).toSorted((a, b) => a - b);
 console.log(JSON.stringify({
     passed, total: cases.length, firstChoice: { correct, total: known.length },
+    diagnosis: diagnosisSummary(cases, results),
     extraCandidates: known.filter(({ ids }) => ids?.length > 1).length,
     knownRejected: known.filter(({ status }) => status === 'unknown' || status === 'clarify').length,
     knownWrong: accepted - correct,

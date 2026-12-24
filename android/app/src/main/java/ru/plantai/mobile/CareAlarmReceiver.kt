@@ -9,6 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -22,6 +24,8 @@ import java.util.concurrent.Executors
 private const val CARE_ACTION = "ru.plantai.mobile.CARE_REMINDER"
 private const val CHANNEL = "plant-care"
 internal const val OPEN_PLANT = "open_plant"
+internal const val OPEN_WATER_TASK = "open_water_task"
+internal const val OPEN_WATER_DATE = "open_water_date"
 
 class CareAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -74,7 +78,8 @@ internal object CareAlarms {
         val time = runCatching { LocalTime.parse(profile?.optString("reminderTime")) }.getOrDefault(LocalTime.of(9, 0))
         val now = Instant.now()
         val today = now.atZone(zone).toLocalDate()
-        val tasks = state?.objects("tasks").orEmpty()
+        val selected = profile?.selectedReminders().orEmpty()
+        val tasks = state?.objects("tasks").orEmpty().filter { it.optString("type") in selected }
         val visibleIds = if (active) tasks.filter {
             runCatching { !LocalDate.parse(it.optString("dueDate")).isAfter(today) }.getOrDefault(false)
         }.map { it.optString("id") }.toSet() else emptySet()
@@ -119,10 +124,11 @@ internal object CareAlarms {
         val signature = scheduled.firstOrNull { it.substringBefore('|') == taskId } ?: return
         if (Instant.now().toEpochMilli() + 2000 < signature.substringAfter('|').toLong()) return
         val task = state.objects("tasks").firstOrNull { it.optString("id") == taskId } ?: return
+        if (task.optString("type") !in profile.selectedReminders()) return
         val plantId = task.optString("plantId")
         val plant = state.objects("plants").firstOrNull { it.optString("id") == plantId } ?: return
         val title = when (task.optString("type")) {
-            "water" -> "Пора проверить полив"
+            "water" -> "Пора проверить грунт"
             "feed" -> "Пора подкормить растение"
             else -> "Проверьте, нужна ли пересадка"
         }
@@ -131,13 +137,40 @@ internal object CareAlarms {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).apply {
             data = Uri.Builder().scheme("plantai").authority("open").appendPath(taskId).build()
             putExtra(OPEN_PLANT, plantId)
+            if (task.optString("type") == "water") {
+                putExtra(OPEN_WATER_TASK, taskId)
+                putExtra(OPEN_WATER_DATE, task.optString("dueDate"))
+            }
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(taskId, 1, NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_leaf).setContentTitle(title)
-            .setContentText(plant.optString("name")).setContentIntent(open).setAutoCancel(true).build())
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setColor(0xFF0763DB.toInt())
+            .setSmallIcon(R.drawable.plant_notification).setContentTitle(title)
+            .setContentText(plant.optString("name")).setContentIntent(open).setAutoCancel(true)
+        val species = plant.string("speciesId")
+        if (species.matches(Regex("[a-z0-9-]+"))) {
+            try {
+                context.assets.open("botany/$species.webp").use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { image ->
+                        val scale = 160f / maxOf(image.width, image.height)
+                        notification.setLargeIcon(Bitmap.createScaledBitmap(image,
+                            (image.width * scale).toInt().coerceAtLeast(1),
+                            (image.height * scale).toInt().coerceAtLeast(1), true))
+                    }
+                }
+            } catch (_: java.io.IOException) { /* Artwork is optional. */ }
+        }
+        manager.notify(taskId, 1, notification.build())
         val delivered = prefs.getStringSet("delivered", emptySet()).orEmpty().toSet()
         prefs.edit().putStringSet("scheduled", scheduled - signature)
             .putStringSet("delivered", delivered + signature).apply()
     }
+}
+
+
+internal fun JSONObject.selectedReminders(): List<String> {
+    val types = optJSONArray("reminderTypes")
+    return if (types == null) listOf("water", "feed", "repot")
+    else List(types.length()) { types.optString(it) }
 }

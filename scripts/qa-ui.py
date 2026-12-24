@@ -26,12 +26,10 @@ from xml.etree import ElementTree as ET
 
 PACKAGE = "ru.plantai.mobile"
 DEBUG_PACKAGE = f"{PACKAGE}.debug"
-CITY = "Тюмень"
 SPECIES = "Монстера деликатесная"
 QUESTION = "Как понять, что пора поливать?"
 ANSWER = "Дайте верхнему слою грунта просохнуть перед поливом."
 SOURCE = "NC State Extension"
-DEV_CODE = re.compile(r"Код для демонстрации:\s*([0-9]{6})\b")
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 SERVER = Path(__file__).resolve().parents[1] / "server"
 SERVER_CODE = """
@@ -195,6 +193,12 @@ class Device:
         if "Error:" in result.stdout or "Status: ok" not in result.stdout:
             raise SmokeError(f"Could not launch {activity}.")
 
+    def capture(self, name):
+        if directory := os.getenv("PLANTAI_QA_SHOTS"):
+            time.sleep(0.65)
+            target = Path(directory) / (name + ".png")
+            target.write_bytes(subprocess.check_output([*self.prefix, "exec-out", "screencap", "-p"]))
+
     def refresh(self):
         self.shell("input", "keyevent", "KEYCODE_HOME")
         self.start()
@@ -308,8 +312,8 @@ class Device:
             time.sleep(0.2)
             characters = clear if attempt == 0 else max(clear, len(value))
             if characters:
-                self.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * characters)
-            chunk_length = (8, 3, 1)[attempt]
+                self.shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+            chunk_length = (4, 2, 1)[attempt]
             for offset in range(0, len(value), chunk_length):
                 self.shell("input", "text", value[offset:offset + chunk_length].replace(" ", "%s"))
             node = locate()
@@ -325,76 +329,104 @@ class Device:
 
 def sign_in(ui, fixture, email):
     ui.start()
-    print("Sign in with the on-screen development OTP", flush=True)
+    print("Sign in using the local code", flush=True)
     if fixture is not None:
         ui.tap("Настроить сервер", scroll=True)
         ui.field(f"http://127.0.0.1:{fixture.port}", "Адрес сервера", clear=32)
         ui.hide_keyboard()
         ui.tap("Сохранить")
+    ui.capture("welcome")
     ui.tap("Пропустить")
     ui.field(email, "Электронная почта")
     ui.hide_keyboard()
     ui.tap("Получить код", scroll=True)
-    hint = ui.see(DEV_CODE, scroll=True)
-    code = next(match[1] for text in labels(hint) if (match := DEV_CODE.search(text)))
-    ui.field(code, "Код")
-    ui.hide_keyboard()
     ui.tap("Подтвердить", scroll=True)
 
 
 def smoke(ui, fixture, check_restore=False):
     email = f"qa{uuid4().hex[:10]}@example.test"
     sign_in(ui, fixture, email)
-    print("Select the city and add a plant from the manual catalog", flush=True)
-    ui.see("Где ваши растения?")
-    ui.tap(CITY)
-    ui.see("Здесь пока пусто")
+    print("Add a plant from the catalog", flush=True)
+    ui.see("Первое растение")
+    ui.capture("empty")
     ui.tap("Добавить растение", scroll=True)
-    ui.tap("Добавить вручную", scroll=True)
-    ui.see("Справочник растений")
-    ui.field("Monstera deliciosa", "Название растения", near_top=True)
+    ui.capture("identify")
+    ui.tap("Добавить из каталога", scroll=True)
+    ui.see("Каталог растений")
+    ui.capture("catalog")
+    ui.field("mons", "Название растения", near_top=True)
     ui.hide_keyboard()
     ui.tap(f"Выбрать: {SPECIES}", scroll=True)
     ui.see("Новое растение")
-    ui.field("QA Room", "Комната", second_field=True)
     ui.hide_keyboard()
     ui.tap("Сохранить растение", scroll=True)
 
     print("Ask about the plant and reopen the saved answer", flush=True)
+    ui.see(SPECIES, scroll=True)
+    ui.capture("garden")
     ui.tap(SPECIES, scroll=True)
+    ui.see("Уход")
+    ui.capture("plant")
+    ui.tap("Уход")
+    ui.see("Полив")
+    ui.capture("care")
+    ui.tap("Назад")
     ui.tap("Задать вопрос", scroll=True)
     ui.tap(QUESTION)
     ui.tap("Спросить")
     ui.see(re.compile(re.escape(ANSWER)))
-    ui.see(f"[1] {SOURCE}", scroll=True)
+    ui.tap("Источники (1)", scroll=True)
+    ui.see("plants.ces.ncsu.edu")
+    ui.see("Читать на русском")
+    ui.see("Открыть оригинал")
+    ui.see("Скопировать ссылку")
+    ui.tap("Закрыть")
     ui.tap("Назад")
     ui.tap("Задать вопрос", scroll=True)
     ui.see(QUESTION)
-    ui.see(f"[1] {SOURCE}", scroll=True)
+    ui.see("Источники (1)", scroll=True)
     ui.tap("Назад")
     ui.tap("Назад")
 
     print("Snooze watering for one day, then complete it when due", flush=True)
+    ui.tap("Задачи")
     ui.see("На сегодня задач нет", scroll=True)
+    ui.capture("calendar")
+    ui.tap("Следующая неделя")
+    ui.tap("Заметка")
+    ui.field("Water", "Что сделать или запомнить?")
+    ui.hide_keyboard()
+    ui.tap("Сохранить")
+    ui.see("Water")
+    ui.capture("note")
+    ui.tap("Предыдущая неделя")
     fixture.advance(7)
     ui.refresh()
     task = f"Полить «{SPECIES}»"
+    ui.capture("due")
     ui.tap(f"Отложить: {task}")
-    ui.tap("Отложить на день")
-    ui.see("На сегодня задач нет")
+    ui.see("Полил", scroll=True)
+    ui.see("Грунт ещё влажный", scroll=True)
+    ui.capture("water-reminder")
+    ui.tap("Напомнить завтра", scroll=True)
+    ui.see("Water")
     fixture.advance(1)
     ui.refresh()
-    ui.tap(f"Отметить выполненным: {task}")
-    ui.see("На сегодня задач нет")
+    ui.tap(task)
+    ui.tap("Полил", scroll=True)
+    ui.see("Выполнено")
+    ui.capture("done")
 
     print("Activate Plus and confirm disabling auto-renewal", flush=True)
-    ui.tap("1 из 3 бесплатно", scroll=True)
+    ui.tap("Профиль")
+    ui.capture("profile")
+    ui.tap("О PlantAI Плюс", scroll=True)
     ui.tap("Подключить Плюс", scroll=True)
-    ui.see("Активна · автопродление включено")
+    ui.see("Активна, автопродление включено")
     ui.tap("Отменить автопродление", scroll=True)
     ui.see("Отменить автопродление?")
     ui.tap("Отменить автопродление", last=True)
-    ui.see("Активна · автопродление выключено")
+    ui.see("Активна, автопродление выключено")
     if check_restore:
         print("Restore plants and subscription on a clean installation", flush=True)
         ui.verify_app(reset=True)
@@ -406,12 +438,12 @@ def smoke(ui, fixture, check_restore=False):
         print("Delete the disposable account and verify a new empty garden", flush=True)
         ui.tap("Удалить аккаунт", scroll=True)
         ui.see("Удалить аккаунт?")
+        ui.tap("Получить код удаления")
+        ui.see("Код удаления")
         ui.tap("Удалить аккаунт", last=True)
         ui.see("Настроить сервер")
         sign_in(ui, fixture, email)
-        ui.see("Где ваши растения?")
-        ui.tap(CITY)
-        ui.see("Здесь пока пусто")
+        ui.see("Первое растение")
 
 
 def choose_demo_photo(ui):
@@ -453,9 +485,9 @@ def choose_demo_photo(ui):
 def live_demo(ui):
     email = f"qa{uuid4().hex[:10]}@example.test"
     sign_in(ui, None, email)
-    ui.tap(CITY)
     ui.tap("Добавить растение", scroll=True)
-    ui.tap("Выбрать из галереи", scroll=True)
+    ui.tap("Галерея и файлы", scroll=True)
+    ui.tap("Галерея")
     choose_demo_photo(ui)
     ui.see("Выбранное фото растения", scroll=True)
     ui.tap("Добавить крупный план", scroll=True)
@@ -463,19 +495,18 @@ def live_demo(ui):
     ui.tap("Галерея")
     choose_demo_photo(ui)
     ui.see("Крупный план того же растения", scroll=True)
-    ui.tap("Анализировать фото", scroll=True)
+    ui.tap("Определить", scroll=True)
     ui.see(SPECIES, scroll=True)
     ui.see(re.compile(r"У взрослых листьев есть прорези или отверстия"), scroll=True)
     ui.tap("Да, это оно", scroll=True)
-    ui.field("QA Room", "Комната", second_field=True)
     ui.hide_keyboard()
     ui.tap("Сохранить растение", scroll=True)
     ui.see("Мои растения")
     ui.see(SPECIES)
     print("PASS: recognized Monstera from the Android gallery with an additional photo and saved the plant", flush=True)
-    ui.tap("Здоровье")
     ui.tap(SPECIES)
-    ui.tap("Посмотреть симптомы без фото", scroll=True)
+    ui.tap("Здоровье", scroll=True)
+    ui.tap("Справочник симптомов", scroll=True)
     ui.see("Справочник симптомов")
     print("PASS: opened the offline symptom guide", flush=True)
     ui.shell("input", "keyevent", "KEYCODE_BACK")
@@ -483,6 +514,8 @@ def live_demo(ui):
     ui.tap("Профиль")
     ui.tap("Удалить аккаунт", scroll=True)
     ui.see("Удалить аккаунт?")
+    ui.tap("Получить код удаления")
+    ui.see("Код удаления")
     ui.tap("Удалить аккаунт", last=True)
     ui.see("Настроить сервер")
 
@@ -508,10 +541,10 @@ def backend_check(fixture):
     email = "backend-qa@example.test"
     code = call("/v1/auth/code", "POST", email=email)["devCode"]
     token = call("/v1/auth/verify", "POST", email=email, code=code)["token"]
-    state = call("/v1/profile", "PATCH", city=CITY, timeZone="Asia/Yekaterinburg")
-    expect(state["profile"]["city"], CITY, "city")
+    state = call("/v1/profile", "PATCH", timeZone="Asia/Yekaterinburg")
+    expect(state["profile"]["timeZone"], "Asia/Yekaterinburg", "timezone")
     state = call("/v1/plants", "POST", speciesId="monstera-deliciosa", name=SPECIES,
-                 room="QA Room", requestId=uuid4().hex)
+                 requestId=uuid4().hex)
     questions = f'/v1/plants/{state["plants"][0]["id"]}/questions'
     expect(call(questions)["questions"], [], "empty question history")
     reply = call(questions, "POST", requestId=uuid4().hex, question=QUESTION)
@@ -530,7 +563,7 @@ def backend_check(fixture):
     expect(call("/v1/subscription/start", "POST")["plan"]["autoRenew"], True, "Plus activation")
     plan = call("/v1/subscription/cancel", "POST")["plan"]
     expect((plan["active"], plan["autoRenew"]), (True, False), "Plus cancellation")
-    print("PASS: local OTP, city, plant, question history, task dates and Plus API")
+    print("PASS: local OTP, timezone, plant, question history, task dates and Plus API")
 
 
 def main():

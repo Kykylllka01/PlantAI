@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { isLoopback, loadConfig } from './config.mjs';
 import { ApiError, openDatabase } from './db.mjs';
 import { createVisualRecognizer } from './visual-recognition.mjs';
+import { localizeRecord } from './articles.mjs';
 import { answerPlantQuestion } from './advice.mjs';
 
 const JSON_LIMIT = 16 * 1024;
@@ -148,6 +149,14 @@ function profilePatch(body, catalog) {
     }
     changes.reminderTime = body.reminderTime;
   }
+  if (Object.hasOwn(body, 'reminderTypes')) {
+    const types = body.reminderTypes;
+    if (!Array.isArray(types) || !types.length || types.length > 3 || new Set(types).size !== types.length ||
+        !types.every(type => ['water', 'feed', 'repot'].includes(type))) {
+      throw invalid('Выберите виды напоминаний.');
+    }
+    changes.reminderTypes = types;
+  }
   if (Object.hasOwn(body, 'remindersEnabled')) {
     if (typeof body.remindersEnabled !== 'boolean') throw invalid('Укажите, включены ли напоминания.');
     changes.remindersEnabled = body.remindersEnabled;
@@ -176,7 +185,7 @@ function analysisInput(body) {
 
 function smtpSender(config) {
   let transport;
-  return async (email, code) => {
+  return async (email, code, purpose) => {
     const { host, port, secure, user, pass, from } = config;
     if (!host || !from || Boolean(user) !== Boolean(pass)) {
       throw new ApiError(503, 'MAIL_UNAVAILABLE', 'Отправка кодов временно недоступна.');
@@ -195,8 +204,10 @@ function smtpSender(config) {
     await mail.sendMail({
       from,
       to: email,
-      subject: 'Код входа в PlantAI',
-      text: `Ваш код входа в PlantAI: ${code}. Если вы не запрашивали код, проигнорируйте письмо.`,
+      subject: purpose === 'delete' ? 'Подтверждение удаления аккаунта PlantAI' : 'Код входа в PlantAI',
+      text: purpose === 'delete'
+        ? `Код удаления аккаунта PlantAI: ${code}. После подтверждения данные будут удалены без возможности восстановления. Если вы не запрашивали удаление, не вводите код и никому его не сообщайте.`
+        : `Ваш код входа в PlantAI: ${code}. Если вы не запрашивали код, проигнорируйте письмо.`,
     });
   };
 }
@@ -213,7 +224,7 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
   let activePlantUploads = 0;
   const activeAdvice = new Set();
 
-  async function handle(req) {
+  async function handle(req, res) {
     const path = req.url?.split('?', 1)[0];
     const route = `${req.method} ${path}`;
     if (route === 'GET /health') return { ok: true };
@@ -226,21 +237,24 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
     const localTest = config.devOtp && isLoopback(server.address()?.address) && isLoopback(peer)
       && !trustedProxy && !proxied;
 
+    async function deliver(email, { code, nonce, key }, purpose) {
+      if (localTest && email.endsWith('.test')) return { devCode: code };
+      try {
+        await sendCode(email, code, purpose);
+      } catch {
+        store.discardCode(key, nonce);
+        throw new ApiError(503, 'MAIL_UNAVAILABLE', 'Не удалось отправить код. Попробуйте позже.');
+      }
+      return {};
+    }
+
     if (route === 'POST /v1/auth/code') {
       const { email: rawEmail } = await readJson(req);
       const email = emailAddress(rawEmail);
       if (localTest && !email.endsWith('.test')) {
         throw invalid('Для локального теста используйте адрес в домене .test.');
       }
-      const { code, nonce } = store.issueCode(email, clientIp, time);
-      if (localTest) return { devCode: code };
-      try {
-        await sendCode(email, code);
-      } catch {
-        store.discardCode(email, nonce);
-        throw new ApiError(503, 'MAIL_UNAVAILABLE', 'Не удалось отправить код. Попробуйте позже.');
-      }
-      return {};
+      return deliver(email, store.issueCode(email, clientIp, time), 'login');
     }
 
     if (route === 'POST /v1/auth/verify') {
@@ -264,12 +278,24 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
       store.logout(token);
       return {};
     }
+    store.limitAccountRequests(accountId, time);
+    if (route === 'POST /v1/account/delete-code') {
+      const challenge = store.issueDeletionCode(accountId, token, clientIp, time);
+      return deliver(challenge.email, challenge, 'delete');
+    }
     if (route === 'DELETE /v1/account') {
-      store.deleteAccount(accountId);
+      if (!req.headers['content-type']) {
+        throw new ApiError(400, 'CODE_REQUIRED', 'Обновите приложение и подтвердите удаление кодом из письма.');
+      }
+      const { code } = await readJson(req);
+      if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw invalid('Введите код удаления из шести цифр.');
+      store.deleteAccount(signedInAccount(), token, code, clientIp, Number(now()));
       return {};
     }
-    store.limitAccountRequests(accountId, time);
-    if (route === 'GET /v1/state') return state();
+    if (route === 'GET /v1/state') {
+      res.setHeader('X-PlantAI-Session-TTL', String(store.remainingSessionMs(token, time)));
+      return state();
+    }
     if (route === 'PATCH /v1/profile') {
       const body = await readJson(req);
       store.updateProfile(signedInAccount(), profilePatch(body, catalog));
@@ -288,7 +314,7 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
         const plant = {
           speciesId,
           name: inputText(body.name, 'название растения', 120),
-          room: inputText(body.room, 'комната', 120),
+          room: body.room === undefined ? '' : inputText(body.room, 'комната', 120),
           photoBase64: await thumbnail(body.photoBase64),
         };
         store.addPlant(signedInAccount(), requestId, plant, time, localTest);
@@ -306,14 +332,15 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
     if (questionRoute) {
       const [, method, plantId] = questionRoute;
       const speciesId = store.speciesForAnalysis(accountId, plantId);
-      if (method === 'GET') return { questions: store.plantQuestions(accountId, plantId) };
+      const species = catalog.species.find(({ id }) => id === speciesId);
+      const present = record => localizeRecord(record, species);
+      if (method === 'GET') return { questions: store.plantQuestions(accountId, plantId).map(present) };
       const body = await readJson(req);
       const requestId = inputText(body.requestId, 'идентификатор запроса', 128);
       const question = inputText(typeof body.question === 'string' ? body.question.replace(/[\t\r\n]+/g, ' ') : body.question,
         'вопрос', 500);
       const saved = store.savedQuestion(accountId, plantId, requestId, question);
-      if (saved) return saved;
-      const species = catalog.species.find(({ id }) => id === speciesId);
+      if (saved) return present(saved);
       if (!species) throw invalid('Сведения о виде этого растения недоступны.');
       if (activeAdvice.has(accountId) || activeAdvice.size >= 3) {
         throw new ApiError(503, 'ADVICE_BUSY', 'Поиск источников уже выполняется. Попробуйте немного позже.');
@@ -321,16 +348,38 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
       activeAdvice.add(accountId);
       try {
         const previousQuestions = store.plantQuestions(accountId, plantId).slice(-3).map((item) => item.question);
-        const answer = await advice({ species, question, previousQuestions }, {
-          apiKey: config.vision.apiKey,
+        const calendar = store.careCalendar(accountId, plantId, time);
+        const answer = await advice({ species, question, previousQuestions, symptoms: catalog.symptoms, calendar }, {
+          apiKey: config.advice?.apiKey ?? config.vision.apiKey,
+          model: config.advice?.model,
           beforeProviderRequest: () => store.reserveAdvice(signedInAccount(), Number(now())),
         });
-        return store.saveQuestion(signedInAccount(), plantId, requestId, question, answer);
+        return present(store.saveQuestion(signedInAccount(), plantId, requestId, question, answer));
       } finally {
         activeAdvice.delete(accountId);
       }
     }
-    const taskAction = /^POST \/v1\/tasks\/([\w-]+)\/(complete|snooze)$/.exec(route);
+    if (route === 'POST /v1/notes') {
+      const body = await readJson(req);
+      const day = inputText(body.day, 'дата', 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+          new Date(day).toISOString().slice(0, 10) !== day) throw invalid('Проверьте дату заметки.');
+      store.addNote(signedInAccount(), inputText(body.requestId, 'идентификатор запроса', 128),
+        inputText(body.plantId, 'растение', 128), day, inputText(body.text, 'заметка', 500));
+      return state();
+    }
+    const noteRoute = /^(PATCH|DELETE) \/v1\/notes\/([\w-]+)$/.exec(route);
+    if (noteRoute) {
+      const changes = noteRoute[1] === 'DELETE' ? null : await readJson(req);
+      if (changes) {
+        if (changes.text === undefined && changes.done === undefined) throw invalid('Укажите изменения.');
+        if (changes.text !== undefined) changes.text = inputText(changes.text, 'заметка', 500);
+        if (changes.done !== undefined && typeof changes.done !== 'boolean') throw invalid('Проверьте отметку.');
+      }
+      store.changeNote(signedInAccount(), noteRoute[2], changes);
+      return state();
+    }
+    const taskAction = /^POST \/v1\/tasks\/([\w-]+)\/(complete|snooze|wet|dry|dismiss)$/.exec(route);
     if (taskAction) {
       const body = await readJson(req);
       const requestId = inputText(body.requestId, 'идентификатор запроса', 128);
@@ -343,7 +392,7 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
       if (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 3650) {
         throw invalid('Частота ухода должна составлять от 1 до 3650 дней.');
       }
-      store.updateInterval(signedInAccount(), taskPatch[1], intervalDays);
+      store.updateInterval(signedInAccount(), taskPatch[1], intervalDays, time);
       return state();
     }
     const subscription = /^POST \/v1\/subscription\/(start|cancel)$/.exec(route);
@@ -382,7 +431,7 @@ export async function createServer({ config = loadConfig(), now = Date.now, cata
 
   const server = createHttpServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (req, res) => {
     try {
-      json(res, 200, await handle(req));
+      json(res, 200, await handle(req, res));
     } catch (error) {
       if (res.destroyed) return;
       const failure = error instanceof ApiError
