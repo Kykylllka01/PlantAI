@@ -10,6 +10,7 @@ const OTP_ATTEMPTS = 5;
 const FREE_PLANTS = 3;
 const PILOT_MAX_PLANTS = 100;
 const PHOTO_BUDGET = 12 * 1024 * 1024;
+const WATER_FEEDBACK_DAYS = 60;
 
 export class ApiError extends Error {
   constructor(status, code, message) {
@@ -74,7 +75,8 @@ function taskSchedule(task, species, today, coldMonths) {
   if (!Number.isInteger(defaultInterval) || defaultInterval <= 0) return null;
 
   const intervalDays = task.interval_override ?? defaultInterval;
-  let dueDate = addDays(task.anchor_date, intervalDays);
+  const expectedDate = addDays(task.anchor_date, intervalDays);
+  let dueDate = expectedDate;
   if (task.snooze_until > dueDate) dueDate = task.snooze_until;
 
   if (task.type === 'feed' && schedule.winterFeedDays === 0) {
@@ -84,7 +86,21 @@ function taskSchedule(task, species, today, coldMonths) {
       dueDate = nextMonth.toISOString().slice(0, 10);
     }
   }
-  return { id: task.id, plantId: task.plant_id, type: task.type, dueDate, intervalDays };
+  const result = { id: task.id, plantId: task.plant_id, type: task.type, dueDate, intervalDays, recommendedDays: defaultInterval };
+  if (task.type === 'water') {
+    // A postponed check is not evidence that the pot dried ahead of schedule.
+    if (task.anchor_date < today && today < expectedDate && intervalDays > 1) result.canReportDry = true;
+    if (task.observed_interval === intervalDays && task.observed_day <= today &&
+        task.observed_day >= addDays(today, -WATER_FEEDBACK_DAYS)) {
+      result.lastMoisture = task.moisture;
+      const step = task.moisture === 'dry' ? -1 : 1;
+      if (task.previous_day && task.previous_day >= addDays(today, -WATER_FEEDBACK_DAYS) &&
+          intervalDays + step >= 1 && intervalDays + step <= 3650) {
+        result.suggestedIntervalDays = intervalDays + step;
+      }
+    }
+  }
+  return result;
 }
 
 const schema = `
@@ -147,6 +163,29 @@ const schema = `
     UNIQUE (plant_id, type)
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS care_notes (
+    id TEXT PRIMARY KEY,
+    plant_id TEXT NOT NULL REFERENCES plants(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    body TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS care_notes_plant ON care_notes(plant_id, day);
+
+  CREATE TABLE IF NOT EXISTS care_log (
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    PRIMARY KEY (task_id, day)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS water_feedback (
+    task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+    moisture TEXT NOT NULL DEFAULT 'wet' CHECK (moisture IN ('wet','dry')),
+    observed_interval INTEGER NOT NULL CHECK (observed_interval BETWEEN 1 AND 3650),
+    observed_day TEXT NOT NULL,
+    previous_day TEXT CHECK (previous_day < observed_day)
+  ) STRICT;
+
   CREATE TABLE IF NOT EXISTS mutations (
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     request_id TEXT NOT NULL,
@@ -202,7 +241,20 @@ export function openDatabase(config, catalog) {
   try {
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA secure_delete = ON');
-    transaction(() => db.exec(schema));
+    transaction(() => {
+      db.exec(schema);
+      if (db.prepare('PRAGMA table_info(water_feedback)').all().some(column => column.name === 'wet_day')) {
+        db.exec(`
+          ALTER TABLE water_feedback RENAME COLUMN wet_interval TO observed_interval;
+          ALTER TABLE water_feedback RENAME COLUMN wet_day TO observed_day;
+          ALTER TABLE water_feedback RENAME COLUMN previous_wet_day TO previous_day;
+          ALTER TABLE water_feedback ADD COLUMN moisture TEXT NOT NULL DEFAULT 'wet' CHECK (moisture IN ('wet','dry'));
+        `);
+      }
+      if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'reminder_types')) {
+        db.exec("ALTER TABLE accounts ADD COLUMN reminder_types TEXT NOT NULL DEFAULT 'water,feed,repot'");
+      }
+    });
   } catch (error) {
     db.close();
     throw error;
@@ -214,16 +266,41 @@ export function openDatabase(config, catalog) {
       .digest('hex');
   }
 
+  // Deletion codes are scoped to one session, separate from sign-in challenges.
+  // A challenge key never contains the session bearer or a deliverable email.
+  const deletionKey = token => 'delete:' + digest(token);
+
+  function consumeCode(key, code, peer, now) {
+    if (!rateAllowed('verify', peer, now, 60 * 60_000, 90)) {
+      throw new ApiError(429, 'RATE_LIMITED', 'Слишком много попыток. Попробуйте позже.');
+    }
+    const record = db.prepare(`
+      SELECT code_hash, nonce, expires_at, attempts FROM auth_codes WHERE email = ?
+    `).get(key);
+    if (!record || record.expires_at <= now || record.attempts >= OTP_ATTEMPTS) return false;
+    const candidate = Buffer.from(otpHash(key, record.nonce, code), 'hex');
+    if (!timingSafeEqual(candidate, Buffer.from(record.code_hash, 'hex'))) {
+      db.prepare('UPDATE auth_codes SET attempts = attempts + 1 WHERE email = ?').run(key);
+      return false;
+    }
+    db.prepare('DELETE FROM auth_codes WHERE email = ?').run(key);
+    return true;
+  }
+
   function accountById(accountId) {
     return db.prepare(`
-      SELECT email, city, time_zone, reminder_time, reminders_enabled, period_end, auto_renew
+      SELECT email, city, time_zone, reminder_time, reminders_enabled, reminder_types, period_end, auto_renew
       FROM accounts WHERE id = ?
     `).get(accountId);
   }
 
   function coldMonthsFor(account) {
-    if (!account.city && account.time_zone === defaultCity.timeZone) return defaultCity.coldMonths ?? [];
-    return citiesByName.get(account.city.toLowerCase())?.coldMonths ?? [];
+    if (account.city) return citiesByName.get(account.city.toLowerCase())?.coldMonths ?? [];
+    if (account.time_zone === defaultCity.timeZone) return defaultCity.coldMonths ?? [];
+    // The phone supplies a time zone, not a city. Use only a consistent regional calendar.
+    const matches = catalog.cities.filter(city => city.timeZone === account.time_zone);
+    const months = matches[0]?.coldMonths ?? [];
+    return matches.every(city => String(city.coldMonths) === String(months)) ? months : [];
   }
 
   function rateAllowed(scope, subject, now, windowMs, limit) {
@@ -261,8 +338,10 @@ export function openDatabase(config, catalog) {
 
   function ownedTask(accountId, taskId) {
     const task = db.prepare(`
-      SELECT t.id, t.plant_id, t.type, t.anchor_date, t.interval_override, t.snooze_until, p.species_id
+      SELECT t.id, t.plant_id, t.type, t.anchor_date, t.interval_override, t.snooze_until, p.species_id,
+             w.moisture, w.observed_interval, w.observed_day, w.previous_day
       FROM tasks t JOIN plants p ON p.id = t.plant_id
+      LEFT JOIN water_feedback w ON w.task_id = t.id
       WHERE t.id = ? AND p.account_id = ?
     `).get(taskId, accountId);
     if (!task) throw new ApiError(404, 'TASK_NOT_FOUND', 'Задача не найдена.');
@@ -285,7 +364,7 @@ export function openDatabase(config, catalog) {
       db.close();
     },
 
-    issueCode(email, peer, now) {
+    issueCode(email, peer, now, key = email) {
       if (!rateAllowed('code', peer, now, 60 * 60_000, 30)) {
         throw new ApiError(429, 'RATE_LIMITED', 'Слишком много запросов кода. Попробуйте позже.');
       }
@@ -301,7 +380,7 @@ export function openDatabase(config, catalog) {
           ON CONFLICT (email) DO UPDATE SET code_hash = excluded.code_hash, nonce = excluded.nonce,
             expires_at = excluded.expires_at, resend_at = excluded.resend_at, attempts = 0
           WHERE auth_codes.resend_at <= ?
-        `).run(email, otpHash(email, nonce, code), nonce, now + config.otpTtlMs, now + OTP_RETRY_MS, now);
+        `).run(key, otpHash(key, nonce, code), nonce, now + config.otpTtlMs, now + OTP_RETRY_MS, now);
         if (!result.changes) {
           throw new ApiError(429, 'CODE_COOLDOWN', 'Подождите минуту перед запросом нового кода.');
         }
@@ -309,7 +388,7 @@ export function openDatabase(config, catalog) {
           || !rateAllowed('mail-total', 'all', now, 3_600_000, 600)) {
           throw new ApiError(429, 'RATE_LIMITED', 'Лимит отправки кодов исчерпан. Попробуйте позже.');
         }
-        return { code, nonce };
+        return { code, nonce, key };
       });
     },
 
@@ -318,21 +397,8 @@ export function openDatabase(config, catalog) {
     },
 
     verifyCode(email, code, peer, now) {
-      if (!rateAllowed('verify', peer, now, 60 * 60_000, 90)) {
-        throw new ApiError(429, 'RATE_LIMITED', 'Слишком много попыток входа. Попробуйте позже.');
-      }
       const session = transaction(() => {
-        const record = db.prepare(`
-          SELECT code_hash, nonce, expires_at, attempts FROM auth_codes WHERE email = ?
-        `).get(email);
-        if (!record || record.expires_at <= now || record.attempts >= OTP_ATTEMPTS) return null;
-        const candidate = Buffer.from(otpHash(email, record.nonce, code), 'hex');
-        if (!timingSafeEqual(candidate, Buffer.from(record.code_hash, 'hex'))) {
-          db.prepare('UPDATE auth_codes SET attempts = attempts + 1 WHERE email = ?').run(email);
-          return null;
-        }
-
-        db.prepare('DELETE FROM auth_codes WHERE email = ?').run(email);
+        if (!consumeCode(email, code, peer, now)) return null;
         db.prepare(`
           INSERT INTO accounts (id, email, city, time_zone) VALUES (?, ?, ?, ?)
           ON CONFLICT (email) DO NOTHING
@@ -353,17 +419,35 @@ export function openDatabase(config, catalog) {
     },
 
     logout(token) {
+      db.prepare('DELETE FROM auth_codes WHERE email = ?').run(deletionKey(token));
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(token));
     },
 
-    deleteAccount(accountId) {
-      transaction(() => {
+    remainingSessionMs(token, now) {
+      const row = db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').get(digest(token));
+      return Math.max(0, (row?.expires_at ?? now) - now);
+    },
+
+    issueDeletionCode(accountId, token, peer, now) {
+      const { email } = accountById(accountId);
+      return { email, ...this.issueCode(email, peer, now, deletionKey(token)) };
+    },
+
+    deleteAccount(accountId, token, code, peer, now) {
+      const deleted = transaction(() => {
+        if (this.authenticate(token, now) !== accountId || !consumeCode(deletionKey(token), code, peer, now)) {
+          return false;
+        }
         const { email } = accountById(accountId);
+        db.prepare("DELETE FROM auth_codes WHERE email IN (SELECT 'delete:' || token_hash FROM sessions WHERE account_id = ?)")
+          .run(accountId);
         db.prepare('DELETE FROM auth_codes WHERE email = ?').run(email);
         db.prepare("DELETE FROM rate_limits WHERE scope IN ('account', 'analyze') AND subject = ?")
           .run(String(accountId));
         db.prepare('DELETE FROM accounts WHERE id = ?').run(accountId);
+        return true;
       });
+      if (!deleted) throw new ApiError(400, 'INVALID_CODE', 'Код удаления неверный или срок его действия истёк.');
     },
 
     limitAccountRequests(accountId, now) {
@@ -389,8 +473,11 @@ export function openDatabase(config, catalog) {
           ...(plant.photo_base64 === null ? {} : { photoBase64: plant.photo_base64 }),
         }));
         const tasks = db.prepare(`
-          SELECT t.id, t.plant_id, t.type, t.anchor_date, t.interval_override, t.snooze_until, p.species_id
-          FROM plants p JOIN tasks t ON t.plant_id = p.id WHERE p.account_id = ?
+          SELECT t.id, t.plant_id, t.type, t.anchor_date, t.interval_override, t.snooze_until, p.species_id,
+                 w.moisture, w.observed_interval, w.observed_day, w.previous_day
+          FROM plants p JOIN tasks t ON t.plant_id = p.id
+          LEFT JOIN water_feedback w ON w.task_id = t.id
+          WHERE p.account_id = ?
         `).all(accountId)
           .map((task) => taskSchedule(task, speciesById.get(task.species_id), today, coldMonths))
           .filter(Boolean)
@@ -402,9 +489,20 @@ export function openDatabase(config, catalog) {
             timeZone: account.time_zone,
             reminderTime: account.reminder_time,
             remindersEnabled: Boolean(account.reminders_enabled),
+            reminderTypes: account.reminder_types.split(','),
           },
           plants,
           tasks,
+          notes: db.prepare(`
+            SELECT n.id, n.plant_id AS plantId, n.day, n.body AS text, n.done
+            FROM care_notes n JOIN plants p ON p.id = n.plant_id
+            WHERE p.account_id = ? ORDER BY n.day, n.rowid
+          `).all(accountId).map(row => ({ ...row, done: Boolean(row.done) })),
+          completed: db.prepare(`
+            SELECT t.plant_id AS plantId, t.type, l.day
+            FROM care_log l JOIN tasks t ON t.id = l.task_id JOIN plants p ON p.id = t.plant_id
+            WHERE p.account_id = ? ORDER BY l.day DESC LIMIT 3000
+          `).all(accountId),
           plan: planFor(account, today, localTest),
           today,
         };
@@ -415,13 +513,14 @@ export function openDatabase(config, catalog) {
       transaction(() => {
         const account = accountById(accountId);
         db.prepare(`
-          UPDATE accounts SET city = ?, time_zone = ?, reminder_time = ?, reminders_enabled = ?
+          UPDATE accounts SET city = ?, time_zone = ?, reminder_time = ?, reminders_enabled = ?, reminder_types = ?
           WHERE id = ?
         `).run(
           profile.city ?? account.city,
           profile.timeZone ?? account.time_zone,
           profile.reminderTime ?? account.reminder_time,
           profile.remindersEnabled === undefined ? account.reminders_enabled : Number(profile.remindersEnabled),
+          profile.reminderTypes?.join(',') ?? account.reminder_types,
           accountId,
         );
       });
@@ -459,6 +558,30 @@ export function openDatabase(config, catalog) {
       });
     },
 
+    addNote(accountId, requestId, plantId, day, text) {
+      changeOnce(accountId, requestId, ['note', plantId, day, text], () => {
+        ownedSpecies(accountId, plantId);
+        const { count } = db.prepare(`
+          SELECT count(*) AS count FROM care_notes n JOIN plants p ON p.id = n.plant_id WHERE p.account_id = ?
+        `).get(accountId);
+        if (count >= 2000) throw new ApiError(409, 'NOTE_LIMIT', 'Удалите старые заметки, чтобы добавить новую.');
+        db.prepare('INSERT INTO care_notes (id, plant_id, day, body) VALUES (?, ?, ?, ?)')
+          .run(randomUUID(), plantId, day, text);
+      });
+    },
+
+    changeNote(accountId, noteId, changes) {
+      transaction(() => {
+        const owner = db.prepare(`
+          SELECT 1 FROM care_notes n JOIN plants p ON p.id = n.plant_id WHERE n.id = ? AND p.account_id = ?
+        `).get(noteId, accountId);
+        if (!owner) throw new ApiError(404, 'NOTE_NOT_FOUND', 'Заметка не найдена.');
+        if (!changes) db.prepare('DELETE FROM care_notes WHERE id = ?').run(noteId);
+        else db.prepare('UPDATE care_notes SET body = coalesce(?, body), done = coalesce(?, done) WHERE id = ?')
+          .run(changes.text ?? null, changes.done === undefined ? null : Number(changes.done), noteId);
+      });
+    },
+
     deletePlant(accountId, plantId) {
       const result = db.prepare('DELETE FROM plants WHERE id = ? AND account_id = ?').run(plantId, accountId);
       if (!result.changes) throw new ApiError(404, 'PLANT_NOT_FOUND', 'Растение не найдено.');
@@ -471,7 +594,34 @@ export function openDatabase(config, catalog) {
         const today = dateAt(now, account.time_zone);
         const schedule = taskSchedule(task, speciesById.get(task.species_id), today, coldMonthsFor(account));
         if (!schedule) throw new ApiError(404, 'TASK_NOT_FOUND', 'Задача недоступна в текущем сезоне.');
-        if (action === 'complete') {
+        if (action === 'dismiss') {
+          if (!schedule.suggestedIntervalDays) {
+            throw new ApiError(409, 'NO_SUGGESTION', 'Предложение уже неактуально. Обновите календарь.');
+          }
+          db.prepare('DELETE FROM water_feedback WHERE task_id = ?').run(taskId);
+          return;
+        }
+        if (action === 'wet' || action === 'dry') {
+          if (task.type !== 'water') throw new ApiError(400, 'INVALID_INPUT', 'Выберите задачу полива.');
+          if (task.observed_day === today && task.moisture === action) return;
+          if (task.observed_day >= today) throw new ApiError(409, 'ALREADY_REPORTED', 'За этот день уже есть отметка.');
+          if (action === 'dry' && !schedule.canReportDry) {
+            throw new ApiError(409, 'NOT_EARLY', 'Досрочный полив можно отметить только до плановой даты.');
+          }
+          if (action === 'wet' && schedule.dueDate > today) {
+            throw new ApiError(409, 'NOT_DUE', 'Следующая проверка грунта ещё не наступила.');
+          }
+          const previous = task.moisture === action && task.observed_interval === schedule.intervalDays &&
+            task.observed_day >= addDays(today, -WATER_FEEDBACK_DAYS) ? task.observed_day : null;
+          db.prepare(`
+            INSERT INTO water_feedback (task_id, moisture, observed_interval, observed_day, previous_day)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(task_id) DO UPDATE SET moisture = excluded.moisture, observed_interval = excluded.observed_interval,
+              observed_day = excluded.observed_day, previous_day = excluded.previous_day
+          `).run(taskId, action, schedule.intervalDays, today, previous);
+        }
+        if (action === 'complete' || action === 'dry') {
+          db.prepare('INSERT OR IGNORE INTO care_log(task_id, day) VALUES (?, ?)').run(taskId, today);
           db.prepare('UPDATE tasks SET anchor_date = ?, snooze_until = NULL WHERE id = ?').run(today, taskId);
           return;
         }
@@ -480,10 +630,16 @@ export function openDatabase(config, catalog) {
       });
     },
 
-    updateInterval(accountId, taskId, intervalDays) {
+    updateInterval(accountId, taskId, intervalDays, now) {
       transaction(() => {
-        ownedTask(accountId, taskId);
-        db.prepare('UPDATE tasks SET interval_override = ? WHERE id = ?').run(intervalDays, taskId);
+        const task = ownedTask(accountId, taskId);
+        const account = accountById(accountId);
+        const schedule = taskSchedule(task, speciesById.get(task.species_id),
+          dateAt(now, account.time_zone), coldMonthsFor(account));
+        // Android's "Рекомендованный интервал" button sends the displayed number.
+        const override = intervalDays === schedule?.recommendedDays ? null : intervalDays;
+        db.prepare('UPDATE tasks SET interval_override = ? WHERE id = ?').run(override, taskId);
+        if (task.type === 'water') db.prepare('DELETE FROM water_feedback WHERE task_id = ?').run(taskId);
       });
     },
 
@@ -507,6 +663,30 @@ export function openDatabase(config, catalog) {
     speciesForAnalysis(accountId, plantId) {
       if (plantId === undefined) return undefined;
       return ownedSpecies(accountId, plantId);
+    },
+
+    careCalendar(accountId, plantId, now) {
+      const species = speciesById.get(ownedSpecies(accountId, plantId));
+      const account = accountById(accountId);
+      const today = dateAt(now, account.time_zone);
+      const months = coldMonthsFor(account);
+      const tasks = db.prepare(`
+        SELECT id, plant_id, type, anchor_date, interval_override, snooze_until
+        FROM tasks WHERE plant_id = ?
+      `).all(plantId);
+      const calendar = { today, winter: isCold(today, months) };
+      for (const task of tasks) {
+        const scheduled = taskSchedule(task, species, today, months);
+        if (scheduled) calendar[task.type] = {
+          intervalDays: scheduled.intervalDays, dueDate: scheduled.dueDate,
+          custom: task.interval_override !== null,
+        };
+        else if (task.type === 'feed' && task.interval_override !== null) {
+          // An inactive winter task has no due date but the summer interval still applies.
+          calendar.feed = { intervalDays: task.interval_override, custom: true };
+        }
+      }
+      return calendar;
     },
 
     plantQuestions(accountId, plantId) {

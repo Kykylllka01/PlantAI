@@ -12,6 +12,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,15 +39,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -104,6 +107,7 @@ fun PhotoFlow(
     kind: String,
     catalog: JSONObject,
     plantName: String?,
+    speciesId: String,
     testPlanAvailable: Boolean,
     onBack: () -> Unit,
     onAnalyze: suspend (
@@ -112,7 +116,7 @@ fun PhotoFlow(
         extraImageBase64: String?,
         answers: List<String>,
     ) -> JSONObject,
-    onAdd: suspend (speciesId: String, name: String, room: String, photoBase64: String?) -> Unit,
+    onAdd: suspend (speciesId: String, name: String, photoBase64: String?) -> Unit,
     onLimit: () -> Unit,
 ) {
     val diagnosis = kind == "diagnose"
@@ -130,7 +134,7 @@ fun PhotoFlow(
     var cameraFile by rememberSaveable(kind) { mutableStateOf<String?>(null) }
     var waitingForPhoto by rememberSaveable(kind) { mutableStateOf(false) }
     var pendingCloseup by rememberSaveable(kind) { mutableStateOf(false) }
-    var chooseCloseupSource by rememberSaveable(kind) { mutableStateOf(false) }
+    var photoMenu by rememberSaveable(kind) { mutableStateOf<String?>(null) }
     var responseJson by rememberSaveable(kind) { mutableStateOf<String?>(null) }
     var answers by rememberSaveable(kind) { mutableStateOf<List<String>>(arrayListOf()) }
     var clarificationCount by rememberSaveable(kind) { mutableStateOf(0) }
@@ -138,7 +142,6 @@ fun PhotoFlow(
     var query by rememberSaveable(kind) { mutableStateOf("") }
     var chosenId by rememberSaveable(kind) { mutableStateOf<String?>(null) }
     var name by rememberSaveable(kind) { mutableStateOf("") }
-    var room by rememberSaveable(kind) { mutableStateOf("") }
     var busy by remember(kind) { mutableStateOf<String?>(null) }
     var error by remember(kind) { mutableStateOf<String?>(null) }
     var photoStorageFull by rememberSaveable(kind) { mutableStateOf(false) }
@@ -148,7 +151,7 @@ fun PhotoFlow(
     val scroll = rememberScrollState()
     val ready = busy == null && !waitingForPhoto
 
-    LaunchedEffect(page) { scroll.scrollTo(0) }
+    LaunchedEffect(page, primary, error) { scroll.scrollTo(0) }
 
     fun releasePhotos() {
         listOfNotNull(primary, secondary, cameraFile).forEach { photoCacheFile(context, it).delete() }
@@ -173,7 +176,13 @@ fun PhotoFlow(
         focus.clearFocus()
         error = null
         when (page) {
-            PhotoPage.Capture -> close()
+            PhotoPage.Capture -> if (primary == null) close() else {
+                releasePhotos()
+                responseJson = null
+                answers = arrayListOf()
+                clarificationCount = 0
+                answerDraft = ""
+            }
             PhotoPage.Clarify, PhotoPage.Result -> page = PhotoPage.Capture
             PhotoPage.Catalog -> page = catalogBack
             PhotoPage.Setup -> page = setupBack
@@ -358,7 +367,6 @@ fun PhotoFlow(
     fun chooseSpecies(item: JSONObject) {
         chosenId = item.optString("id")
         name = item.optString("name")
-        room = ""
         photoStorageFull = false
         setupBack = page
         error = null
@@ -370,9 +378,8 @@ fun PhotoFlow(
         if (busy != null) return
         val id = chosenId ?: return
         val plant = name.trim()
-        val location = room.trim()
-        if (plant.isEmpty() || location.isEmpty()) {
-            error = "Укажите имя растения и комнату."
+        if (plant.isEmpty()) {
+            error = "Укажите имя растения."
             return
         }
         focus.clearFocus()
@@ -385,7 +392,7 @@ fun PhotoFlow(
                         primary?.let { photoBase64(context, it) }
                     }
                 } else null
-                onAdd(id, plant, location, image)
+                onAdd(id, plant, image)
                 releasePhotos()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -412,222 +419,211 @@ fun PhotoFlow(
         }
     }
 
+    DisposableEffect(kind) {
+        onDispose {
+            if ((context as? android.app.Activity)?.isChangingConfigurations != true) releasePhotos()
+        }
+    }
     BackHandler { goBack() }
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         if (page == PhotoPage.Catalog) {
             PlantCatalogBrowser(species.values.toList(), query, { query = it }, ready, ::goBack, ::chooseSpecies)
             return@Box
         }
-        Column(
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(scroll)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            TextButton(onClick = ::goBack, enabled = ready || analysisJob != null) {
-                Text(if (analysisJob != null) "Отменить анализ" else "Назад")
+        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (analysisJob != null) {
+                    TextButton(onClick = ::goBack) { Text("Отменить анализ") }
+                } else {
+                    IconAction(PlantIcons.Back, "Назад", enabled = ready, onClick = ::goBack)
+                }
+                val title = when (page) {
+                    PhotoPage.Capture -> if (diagnosis) "Здоровье растения" else if (primary == null) "Добавить растение" else "Определение вида"
+                    PhotoPage.Clarify -> "Нужно уточнение"
+                    PhotoPage.Result -> if (diagnosis) "Результат диагностики" else "Определение вида"
+                    PhotoPage.Catalog -> "Справочник растений"
+                    PhotoPage.Setup -> "Новое растение"
+                    PhotoPage.Symptoms -> "Справочник симптомов"
+                }
+                if (analysisJob == null) {
+                    Text(title, Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Box(Modifier.size(48.dp))
+                }
             }
-            val title = when (page) {
-                PhotoPage.Capture -> if (diagnosis) "Проверка здоровья" else "Определим вид по фото"
-                PhotoPage.Clarify -> "Нужно уточнение"
-                PhotoPage.Result -> if (diagnosis) "Результат диагностики" else "Определение вида"
-                PhotoPage.Catalog -> "Справочник растений"
-                PhotoPage.Setup -> "Новое растение"
-                PhotoPage.Symptoms -> "Справочник симптомов"
-            }
-            PhotoHeading(title)
-            busy?.let {
-                Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            error?.let {
-                Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-            }
-            when (page) {
-                PhotoPage.Capture -> {
-                    if (diagnosis) {
-                        plantName?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-                        PhotoBody("Снимите повреждённый участок крупным планом при дневном свете.")
-                    } else {
-                        PhotoBody("Снимите одно растение целиком при дневном свете. Листья должны быть в фокусе.")
-                    }
-                    primary?.let { PhotoPreview(it, "Выбранное фото растения") }
-                    if (primary != null) {
-                        if (!diagnosis) {
-                            secondary?.let { PhotoPreview(it, "Крупный план того же растения") }
-                            PhotoAltButton(
-                                if (secondary == null) "Добавить крупный план" else "Заменить крупный план",
-                                ready,
-                            ) { chooseCloseupSource = true }
-                            secondary?.let { path ->
-                                TextButton(enabled = ready, onClick = {
-                                    photoCacheFile(context, path).delete()
-                                    secondary = null
-                                }) { Text("Убрать крупный план") }
-                            }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                busy?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                error?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
+                when (page) {
+                    PhotoPage.Capture -> {
+                        val browse = {
+                            if (diagnosis) {
+                                error = null
+                                page = PhotoPage.Symptoms
+                            } else openCatalog()
                         }
-                        PhotoAnalysisDisclosure()
-                        PhotoButton("Анализировать фото", ready, ::analyze)
-                    }
-                    PhotoSourceButtons(ready, primary != null, { openCamera(false) }, { openPicker(false) }) {
-                        openPicker(false, fromFiles = true)
-                    }
-                    if (diagnosis) PhotoAltButton("Посмотреть симптомы без фото", ready) {
-                        error = null
-                        page = PhotoPage.Symptoms
-                    } else PhotoAltButton("Добавить вручную", ready, ::openCatalog)
-                }
-
-                PhotoPage.Clarify -> {
-                    PhotoBody(question)
-                    secondary?.let { PhotoPreview(it, "Дополнительное фото растения") }
-                    PhotoSourceButtons(ready, secondary != null, { openCamera(true) }, { openPicker(true) }) {
-                        openPicker(true, fromFiles = true)
-                    }
-                    OutlinedTextField(
-                        value = answerDraft,
-                        onValueChange = { answerDraft = it.take(200) },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = ready,
-                        label = { Text("Ответ на вопрос") },
-                        supportingText = { Text("Можно отправить ответ, снимок или и то и другое.") },
-                        minLines = 2,
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    )
-                    PhotoAnalysisDisclosure()
-                    PhotoButton(
-                        "Продолжить анализ",
-                        ready && (answerDraft.isNotBlank() || secondary != lastSentSecondary),
-                        ::analyze,
-                    )
-                    if (!diagnosis) PhotoAltButton("Добавить вручную", ready, ::openCatalog)
-                }
-
-                PhotoPage.Result -> {
-                    if (diagnosis) {
-                        val matches = result?.photoStrings("symptomIds").orEmpty().mapNotNull(symptoms::get)
-                        if (matches.isEmpty()) {
-                            PhotoBody("По этому фото не удалось определить симптомы. Сделайте новый снимок повреждённого участка.")
-                            PhotoButton("Выбрать другое фото", ready, ::goBack)
+                        if (primary == null) {
+                            CaptureIntro(diagnosis, plantName, speciesId, ready,
+                                onImport = { photoMenu = "import" }, onCamera = { openCamera(false) },
+                                onBrowse = browse)
                         } else {
-                            plantName?.takeIf(String::isNotBlank)?.let {
-                                Text(it, style = MaterialTheme.typography.titleMedium)
-                            }
-                            PhotoBody("Возможные причины. Проверьте признаки на растении, прежде чем менять уход.")
-                            matches.forEach { PhotoDiagnosisCard(it) { error = "Не удалось открыть источник." } }
-                            PhotoButton("Готово", ready, ::close)
-                        }
-                    } else {
-                        val matches = result?.photoStrings("candidateIds").orEmpty().mapNotNull(species::get)
-                        when (matches.size) {
-                            0 -> PhotoBody(
-                                if (result?.photoValue("reason") == "outside-catalog") {
-                                    "Похоже, этого растения пока нет в справочнике. Можно проверить каталог по названию."
-                                } else {
-                                    "По этому фото не удалось определить вид. Покажите крупно лист и место, где он крепится к стеблю, или найдите растение по названию."
-                                },
-                            )
-                            1 -> {
-                                PhotoBody("Возможный вид. Сравните форму листьев и стебля с фото из справочника.")
-                                primary?.let { PhotoPreview(it, "Ваше фото растения") }
-                                PhotoSpeciesCard(matches.first(), label = "Да, это оно", enabled = ready,
-                                    showIdentificationHint = true) {
-                                    chooseSpecies(matches.first())
+                            primary?.let { PhotoPreview(it, "Выбранное фото растения") }
+                            if (!diagnosis) {
+                                secondary?.let { PhotoPreview(it, "Крупный план того же растения") }
+                                PhotoAltButton(
+                                    if (secondary == null) "Добавить крупный план" else "Заменить крупный план",
+                                    ready,
+                                ) { photoMenu = "closeup" }
+                                secondary?.let { path ->
+                                    TextButton(enabled = ready, onClick = {
+                                        photoCacheFile(context, path).delete()
+                                        secondary = null
+                                    }) { Text("Убрать крупный план") }
                                 }
                             }
-                            else -> {
-                                PhotoBody("Сравните растения со справочными фото и выберите похожее.")
-                                matches.forEach { item ->
-                                    PhotoSpeciesCard(item, label = "Выбрать", enabled = ready,
-                                        showIdentificationHint = true) { chooseSpecies(item) }
+                            PhotoAnalysisDisclosure()
+                            PhotoButton(if (diagnosis) "Проверить здоровье" else "Определить", ready, ::analyze)
+                            SecondaryAction("Заменить фото", ready, { photoMenu = "replace" }, PlantIcons.Photo)
+                            SecondaryAction(if (diagnosis) "Справочник симптомов" else "Добавить из каталога",
+                                ready, browse, PlantIcons.Book)
+                        }
+                    }
+
+                    PhotoPage.Clarify -> {
+                        PhotoBody(question)
+                        secondary?.let { PhotoPreview(it, "Дополнительное фото растения") }
+                        SecondaryAction(if (secondary == null) "Добавить фото" else "Заменить фото",
+                            ready, { photoMenu = "extra" }, PlantIcons.Camera)
+                        GlassField(
+                            value = answerDraft,
+                            onValueChange = { answerDraft = it.take(200) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = ready,
+                            label = { Text("Ответ на вопрос") },
+                            supportingText = { Text("Можно отправить ответ, снимок или и то и другое.") },
+                            minLines = 2,
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        )
+                        PhotoAnalysisDisclosure()
+                        PhotoButton(
+                            "Продолжить анализ",
+                            ready && (answerDraft.isNotBlank() || secondary != lastSentSecondary),
+                            ::analyze,
+                        )
+                        if (!diagnosis) PhotoAltButton("Добавить из каталога", ready, ::openCatalog)
+                    }
+
+                    PhotoPage.Result -> {
+                        if (diagnosis) {
+                            val matches = result?.photoStrings("symptomIds").orEmpty().mapNotNull(symptoms::get)
+                            if (matches.isEmpty()) {
+                                PhotoBody("По этому фото не удалось определить симптомы. Сделайте новый снимок повреждённого участка.")
+                                PhotoButton("Выбрать другое фото", ready, ::goBack)
+                            } else {
+                                plantName?.takeIf(String::isNotBlank)?.let {
+                                    Text(it, style = MaterialTheme.typography.titleMedium)
+                                }
+                                PhotoBody("Возможные причины. Проверьте признаки на растении, прежде чем менять уход.")
+                                matches.forEach { PhotoDiagnosisCard(it) { error = "Не удалось открыть источник." } }
+                                PhotoButton("Готово", ready, ::close)
+                            }
+                        } else {
+                            val matches = result?.photoStrings("candidateIds").orEmpty().mapNotNull(species::get)
+                            when (matches.size) {
+                                0 -> PhotoBody(
+                                    if (result?.photoValue("reason") == "outside-catalog") {
+                                        "Похоже, этого растения пока нет в справочнике. Можно проверить каталог по названию."
+                                    } else {
+                                        "По этому фото не удалось определить вид. Покажите крупно лист и место, где он крепится к стеблю, или найдите растение по названию."
+                                    },
+                                )
+                                1 -> {
+                                    PhotoBody("Возможный вид. Сравните форму листьев и стебля с фото из справочника.")
+                                    primary?.let { PhotoPreview(it, "Ваше фото растения") }
+                                    PhotoSpeciesCard(matches.first(), label = "Да, это оно", enabled = ready,
+                                        showIdentificationHint = true) {
+                                        chooseSpecies(matches.first())
+                                    }
+                                }
+                                else -> {
+                                    PhotoBody("Сравните растения со справочными фото и выберите похожее.")
+                                    matches.forEach { item ->
+                                        PhotoSpeciesCard(item, label = "Выбрать", enabled = ready,
+                                            showIdentificationHint = true) { chooseSpecies(item) }
+                                    }
                                 }
                             }
+                            PhotoAltButton("Найти по названию", ready, ::openCatalog)
+                            PhotoAltButton("Выбрать другое фото", ready, ::goBack)
                         }
-                        PhotoAltButton("Найти по названию", ready, ::openCatalog)
-                        PhotoAltButton("Выбрать другое фото", ready, ::goBack)
                     }
-                }
 
-                PhotoPage.Catalog -> Unit
+                    PhotoPage.Catalog -> Unit
 
-                PhotoPage.Symptoms -> {
-                    PhotoBody("Сравните признаки с тем, что видите на растении. Это справочник, доступный без интернета.")
-                    symptoms.values.forEach { item ->
-                        PhotoDiagnosisCard(item) { error = "Не удалось открыть источник." }
+                    PhotoPage.Symptoms -> {
+                        PhotoBody("Сравните признаки с тем, что видите на растении. Это справочник, доступный без интернета.")
+                        symptoms.values.forEach { item ->
+                            PhotoDiagnosisCard(item) { error = "Не удалось открыть источник." }
+                        }
                     }
-                }
 
-                PhotoPage.Setup -> {
-                    species[chosenId]?.let { item ->
-                        PhotoPanel { PhotoSpeciesInfo(item) }
-                    }
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            name = it.take(120)
-                            error = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = ready,
-                        singleLine = true,
-                        label = { Text("Имя растения") },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Next,
-                        ),
-                    )
-                    OutlinedTextField(
-                        value = room,
-                        onValueChange = {
-                            room = it.take(120)
-                            error = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = ready,
-                        singleLine = true,
-                        label = { Text("Комната") },
-                        placeholder = { Text("Например, гостиная") },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { savePlant(!photoStorageFull) }),
-                    )
-                    if (photoStorageFull) {
-                        PhotoButton("Сохранить без фото", ready) { savePlant(withPhoto = false) }
-                    } else {
-                        PhotoButton("Сохранить растение", ready) { savePlant() }
+                    PhotoPage.Setup -> {
+                        chosenId?.let(species::get)?.let { item ->
+                            Showpiece(item.string("id"), Modifier.fillMaxWidth().height(182.dp))
+                            PhotoPanel { PhotoSpeciesInfo(item) }
+                        }
+                        GlassField(
+                            value = name,
+                            onValueChange = {
+                                name = it.take(120)
+                                error = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = ready,
+                            singleLine = true,
+                            label = { Text("Имя растения") },
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { savePlant(!photoStorageFull) }),
+                        )
+                        if (photoStorageFull) {
+                            PhotoButton("Сохранить без фото", ready) { savePlant(withPhoto = false) }
+                        } else {
+                            PhotoButton("Сохранить растение", ready) { savePlant() }
+                        }
                     }
                 }
             }
         }
     }
-    if (chooseCloseupSource) {
-        AlertDialog(
-            onDismissRequest = { chooseCloseupSource = false },
-            title = { Text("Крупный план") },
-            text = {
-                Column {
-                    Text("Покажите лист и место, где он крепится к стеблю того же растения.")
-                    TextButton(onClick = {
-                        chooseCloseupSource = false
-                        openPicker(true, fromFiles = true)
-                    }) { Text("Выбрать файл") }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    chooseCloseupSource = false
-                    openPicker(true)
-                }) { Text("Галерея") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    chooseCloseupSource = false
-                    openCamera(true)
-                }) { Text("Камера") }
-            },
-        )
+    photoMenu?.let { mode ->
+        val extra = mode == "closeup" || mode == "extra"
+        GardenSheet({ photoMenu = null }) {
+            SheetTitle(if (mode == "closeup") "Крупный план" else "Выбрать фото") { photoMenu = null }
+            if (mode == "closeup") Muted("Покажите лист и место, где он крепится к стеблю.")
+            if (mode != "import") SourceOption("Камера", "Сделать новый снимок", PlantIcons.Camera) {
+                photoMenu = null
+                openCamera(extra)
+            }
+            SourceOption("Галерея", "Выбрать снимок из альбома", PlantIcons.Photo) {
+                photoMenu = null
+                openPicker(extra)
+            }
+            SourceOption("Выбрать файл", "Открыть изображение на устройстве", PlantIcons.Folder) {
+                photoMenu = null
+                openPicker(extra, fromFiles = true)
+            }
+        }
     }
 }
 
@@ -672,13 +668,16 @@ private fun PlantCatalogBrowser(
     ) {
         item(key = "search") {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                TextButton(onClick = onBack, enabled = enabled) { Text("Назад") }
-                PhotoHeading("Справочник растений")
-                OutlinedTextField(
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BackAction(onBack)
+                    Text("Каталог растений", style = MaterialTheme.typography.headlineSmall)
+                }
+                GlassField(
                     value = query,
                     onValueChange = { onQuery(it.take(100)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    leadingIcon = { Icon(PlantIcons.Search, null) },
                     label = { Text("Название растения") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
@@ -696,7 +695,14 @@ private fun PlantCatalogBrowser(
             }
         }
         items(matches, key = { it.optString("id") }) { item ->
-            PhotoSpeciesCard(item, label = "Выбрать", enabled = enabled) { onChoose(item) }
+            Surface(modifier = Modifier.glass(), onClick = { onChoose(item) }, enabled = enabled, shape = MaterialTheme.shapes.large,
+                color = androidx.compose.ui.graphics.Color.Transparent) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { PhotoSpeciesInfo(item) }
+                    Icon(PlantIcons.Next, "Выбрать: ${item.optString("name")}",
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
     }
 }
@@ -707,24 +713,6 @@ private fun catalogSearchKey(value: String): String =
     value.lowercase(Locale.ROOT).replace('ё', 'е').replace(catalogSearchSeparators, " ").trim()
 
 @Composable
-private fun PhotoSourceButtons(
-    enabled: Boolean,
-    replacing: Boolean,
-    onCamera: () -> Unit,
-    onPicker: () -> Unit,
-    onFiles: () -> Unit,
-) {
-    PhotoAltButton(if (replacing) "Переснять" else "Сделать фото", enabled, onCamera)
-    PhotoAltButton("Выбрать из галереи", enabled, onPicker)
-    PhotoAltButton("Выбрать файл", enabled, onFiles)
-}
-
-@Composable
-private fun PhotoHeading(text: String) {
-    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-}
-
-@Composable
 private fun PhotoBody(text: String) {
     Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -732,7 +720,7 @@ private fun PhotoBody(text: String) {
 @Composable
 private fun PhotoAnalysisDisclosure() {
     Text(
-        "Фото и ответы поступают на сервер PlantAI. Если для анализа используется DeepSeek, ему передаются фото и ответы.",
+        "PlantAI получит фото и ответы. Для анализа они могут быть переданы в DeepSeek.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -740,26 +728,17 @@ private fun PhotoAnalysisDisclosure() {
 
 @Composable
 private fun PhotoButton(text: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled) { Text(text) }
+    PrimaryAction(text, enabled, onClick)
 }
 
 @Composable
 private fun PhotoAltButton(text: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) { Text(text) }
+    SecondaryAction(text, enabled, onClick)
 }
 
 @Composable
 private fun PhotoPanel(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
-    }
+    SheetCard(content = content)
 }
 
 @Composable
@@ -771,7 +750,7 @@ private fun PhotoSpeciesInfo(item: JSONObject) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium)
-            item.photoValue("latinName")?.let { PhotoBody(it) }
+            item.photoValue("latinName")?.let { Muted(it, small = true) }
         }
     }
 }

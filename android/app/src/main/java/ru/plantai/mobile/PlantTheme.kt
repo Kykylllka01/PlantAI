@@ -18,38 +18,45 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val PlantColors = lightColorScheme(
-    primary = Color(0xFF2F7D4F),
+    primary = Color(0xFF075BCD),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE2EBDF),
-    onPrimaryContainer = Color(0xFF1F5C39),
-    secondary = Color(0xFF1F5C39),
+    primaryContainer = Color(0xFFDCEBFF),
+    onPrimaryContainer = Color(0xFF104984),
+    secondary = Color(0xFF104984),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCFE0C9),
-    onSecondaryContainer = Color(0xFF14261A),
-    tertiary = Color(0xFF526000),
+    secondaryContainer = Color(0xFFDBEAFF),
+    onSecondaryContainer = Color(0xFF0A203E),
+    tertiary = Color(0xFF904411),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFC8E04A),
-    onTertiaryContainer = Color(0xFF14261A),
-    background = Color(0xFFEEF3EC),
-    onBackground = Color(0xFF14261A),
+    tertiaryContainer = Color(0xFFFFE8CC),
+    onTertiaryContainer = Color(0xFF673504),
+    background = Color(0xFFE5EFF9),
+    onBackground = Color(0xFF0A203E),
     surface = Color.White,
-    onSurface = Color(0xFF14261A),
-    surfaceVariant = Color(0xFFE2EBDF),
-    onSurfaceVariant = Color(0xFF3F5446),
-    outline = Color(0xFF6B7D6F),
-    outlineVariant = Color(0xFFD3DED0),
+    onSurface = Color(0xFF0A203E),
+    surfaceVariant = Color(0xFFDCEBFF),
+    onSurfaceVariant = Color(0xFF364E6B),
+    outline = Color(0xFF617999),
+    outlineVariant = Color(0xFFC8D9EC),
     error = Color(0xFF9B342D),
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD5),
     onErrorContainer = Color(0xFF410005),
-    scrim = Color(0xFF14261A),
+    surfaceContainerLow = Color(0xFFF1F7FF),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFF2F7FF),
+    surfaceContainerHighest = Color(0xFFDFECFC),
+    surfaceTint = Color(0xFF075BCD),
+    inverseSurface = Color(0xFF102A4E),
+    inverseOnSurface = Color.White,
+    scrim = Color(0xFF0A203E),
 )
 
 private val PlantShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 
@@ -58,7 +65,7 @@ fun PlantTheme(content: @Composable () -> Unit) {
     val typography = remember {
         plantTypography(
             body = plantFont(R.font.onest),
-            headings = plantFont(R.font.unbounded),
+            headings = plantFont(R.font.onest),
         )
     }
     MaterialTheme(
@@ -72,7 +79,7 @@ fun PlantTheme(content: @Composable () -> Unit) {
 @OptIn(ExperimentalTextApi::class)
 private fun plantFont(resourceId: Int): FontFamily {
     return FontFamily(
-        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map { weight ->
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
             Font(
                 resId = resourceId,
                 weight = weight,
@@ -88,16 +95,16 @@ private fun plantTypography(body: FontFamily, headings: FontFamily): Typography 
         size: Int,
         line: Int,
         weight: FontWeight = FontWeight.Normal,
-    ) = TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+    ) = TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (if(size >= 24) -0.8 else if(size >= 16) -0.24 else 0.0).sp, fontWeight = weight)
 
     return Typography(
         displayLarge = style(headings, 34, 42, FontWeight.SemiBold),
         displayMedium = style(headings, 30, 38, FontWeight.SemiBold),
         displaySmall = style(headings, 28, 36, FontWeight.SemiBold),
-        headlineLarge = style(headings, 26, 34, FontWeight.SemiBold),
-        headlineMedium = style(headings, 22, 30, FontWeight.SemiBold),
-        headlineSmall = style(headings, 18, 26, FontWeight.Medium),
-        titleLarge = style(headings, 16, 24, FontWeight.Medium),
+        headlineLarge = style(headings, 31, 37, FontWeight.Bold),
+        headlineMedium = style(body, 25, 31, FontWeight.Bold),
+        headlineSmall = style(body, 20, 26, FontWeight.SemiBold),
+        titleLarge = style(body, 18, 24, FontWeight.SemiBold),
         titleMedium = style(body, 16, 22, FontWeight.SemiBold),
         titleSmall = style(body, 14, 20, FontWeight.SemiBold),
         bodyLarge = style(body, 16, 24),

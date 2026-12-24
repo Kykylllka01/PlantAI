@@ -12,10 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -35,19 +33,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,14 +43,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +62,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -105,7 +90,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
@@ -119,28 +103,31 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val FreePlantLimit = 3
-private val Russian = Locale.forLanguageTag("ru-RU")
-private val FullDate = DateTimeFormatter.ofPattern("EEEE, d MMMM", Russian)
-private val ShortDate = DateTimeFormatter.ofPattern("d MMMM", Russian)
+internal val Russian = Locale.forLanguageTag("ru-RU")
+internal val ShortDate = DateTimeFormatter.ofPattern("d MMMM", Russian)
 private val DateWithYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Russian)
 private val ReminderTime = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
-private enum class CareKind(val key: String, val title: String, val action: String) {
+internal enum class CareKind(val key: String, val title: String, val action: String) {
     Water("water", "Полив", "Полить"),
     Light("light", "Свет", ""),
     Feed("feed", "Подкормка", "Подкормить"),
     Repot("repot", "Пересадка", "Пересадить"),
 }
 
-private data class GardenTask(
+internal data class GardenTask(
     val id: String,
     val plantId: String,
     val kind: CareKind,
     val due: LocalDate?,
     val interval: Int,
+    val recommended: Int?,
+    val suggestion: Int?,
+    val canReportDry: Boolean,
+    val lastMoisture: String,
 )
 
-private fun JSONObject.string(key: String): String =
+internal fun JSONObject.string(key: String): String =
     (opt(key) as? String).orEmpty().trim()
 
 private fun JSONObject.children(key: String): List<JSONObject> {
@@ -148,227 +135,54 @@ private fun JSONObject.children(key: String): List<JSONObject> {
     return List(array.length()) { array.optJSONObject(it) }.filterNotNull()
 }
 
-private fun JSONObject.tasks(): List<GardenTask> = children("tasks").mapNotNull { item ->
+internal fun JSONObject.tasks(): List<GardenTask> = children("tasks").mapNotNull { item ->
     val kind = CareKind.entries.firstOrNull { it.key == item.string("type") && it != CareKind.Light }
         ?: return@mapNotNull null
     val id = item.string("id")
     val plantId = item.string("plantId")
     if (id.isEmpty() || plantId.isEmpty()) return@mapNotNull null
-    GardenTask(id, plantId, kind, plantDate(item.string("dueDate")), item.optInt("intervalDays"))
+    GardenTask(id, plantId, kind, plantDate(item.string("dueDate")), item.optInt("intervalDays"),
+        item.optInt("recommendedDays").takeIf { it > 0 },
+        item.optInt("suggestedIntervalDays").takeIf { kind == CareKind.Water && it in 1..3650 },
+        item.optBoolean("canReportDry"), item.string("lastMoisture"))
 }
 
-private fun JSONObject.plants() = children("plants").filter { it.string("id").isNotEmpty() }
-private fun JSONObject.species() = children("species").associateBy { it.string("id") }
+internal fun JSONObject.plants() = children("plants").filter { it.string("id").isNotEmpty() }
+internal fun JSONObject.species() = children("species").associateBy { it.string("id") }
 private fun JSONObject.profile() = optJSONObject("profile") ?: JSONObject()
 private fun JSONObject.plan() = optJSONObject("plan") ?: JSONObject()
-private fun JSONObject.today() = plantDate(string("today")) ?: LocalDate.now()
+internal fun JSONObject.today() = plantDate(string("today")) ?: LocalDate.now()
 private fun plantDate(value: String) = runCatching { LocalDate.parse(value.take(10)) }.getOrNull()
-private fun plantName(plant: JSONObject, species: JSONObject?) =
+internal fun plantName(plant: JSONObject, species: JSONObject?) =
     plant.string("name").ifEmpty { species?.string("name").orEmpty().ifEmpty { "Растение" } }
 
 private fun careText(species: JSONObject?, kind: CareKind): String =
     species?.optJSONObject("care")?.string(kind.key).orEmpty()
 
-private fun dueText(due: LocalDate, today: LocalDate): String = when {
+internal fun dueText(due: LocalDate, today: LocalDate): String = when {
     due.isBefore(today) -> "Просрочено с ${due.format(ShortDate)}"
     due == today -> "Сегодня"
     due == today.plusDays(1) -> "Завтра"
+    due.year != today.year -> due.format(DateWithYear)
     else -> due.format(ShortDate)
 }
 
-private fun taskCount(count: Int): String = "$count " + when {
+internal fun taskCount(count: Int): String = "$count " + when {
     count % 100 in 11..14 -> "задач"
     count % 10 == 1 -> "задача"
     count % 10 in 2..4 -> "задачи"
     else -> "задач"
 }
 
-private fun dayCount(count: Int): String = "$count " + when {
+internal fun dayCount(count: Int): String = "$count " + when {
     count % 100 in 11..14 -> "дней"
     count % 10 == 1 -> "день"
     count % 10 in 2..4 -> "дня"
     else -> "дней"
 }
 
-private fun JSONObject.coldSeason(catalog: JSONObject, today: LocalDate): Boolean {
-    val city = profile().string("city")
-    val months = catalog.children("cities")
-        .firstOrNull { it.string("name").equals(city, ignoreCase = true) }
-        ?.optJSONArray("coldMonths") ?: return false
-    return (0 until months.length()).any { months.optInt(it) == today.monthValue }
-}
-
 @Composable
-fun GardenScreen(
-    state: JSONObject,
-    catalog: JSONObject,
-    busy: Boolean,
-    offline: Boolean,
-    onPlant: (String) -> Unit,
-    onComplete: (String) -> Unit,
-    onSnooze: (String) -> Unit,
-    onAdd: () -> Unit,
-    onReminders: () -> Unit,
-    onPlan: () -> Unit,
-    notificationsAllowed: Boolean,
-) {
-    val plants = state.plants()
-    val plantsById = plants.associateBy { it.string("id") }
-    val species = catalog.species()
-    val today = state.today()
-    val tasks = state.tasks().filter { it.plantId in plantsById }
-    val dueTasks = tasks.filter { it.due != null && !it.due.isAfter(today) }.sortedBy { it.due }
-    val tasksByPlant = tasks.filter { it.due != null }.sortedBy { it.due }.groupBy { it.plantId }
-    val hasPlus = state.plan().optBoolean("active")
-    val colors = MaterialTheme.colorScheme
-    var selectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
-
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background), Alignment.TopCenter) {
-        val columns = if (maxWidth < 350.dp || LocalDensity.current.fontScale > 1.35f) 1 else 2
-        LazyColumn(
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Muted(today.format(FullDate).replaceFirstChar { it.titlecase(Russian) })
-                        Title("Мои растения")
-                    }
-                    IconAction(Icons.Default.Notifications, "Напоминания", !busy, onClick = onReminders)
-                }
-            }
-            if (offline) {
-                item {
-                    Banner("Нет соединения. Показаны сохранённые данные.", announce = true)
-                }
-            }
-            if (!notificationsAllowed && state.profile().optBoolean("remindersEnabled")) {
-                item { SecondaryAction("Разрешить напоминания", !busy, onReminders) }
-            }
-            if (state.coldSeason(catalog, today)) {
-                item {
-                    Banner(
-                        "Холодный сезон · ${state.profile().string("city")}",
-                        detail = "Сезонные советы доступны в карточках растений.",
-                    )
-                }
-            }
-            if (plants.isEmpty()) {
-                item { EmptyGarden(!busy, onAdd) }
-            } else {
-                item {
-                    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                        Title("Сегодня", MaterialTheme.typography.headlineSmall)
-                        Muted(if (dueTasks.isEmpty()) "На сегодня задач нет" else taskCount(dueTasks.size))
-                    }
-                }
-                items(dueTasks, key = { "task-${it.id}" }) { task ->
-                    val plant = plantsById.getValue(task.plantId)
-                    TaskCard(
-                        task = task,
-                        plant = plant,
-                        species = species[plant.string("speciesId")],
-                        today = today,
-                        busy = busy,
-                        open = { selectedTaskId = task.id },
-                        complete = { onComplete(task.id) },
-                    )
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Title("Все растения", MaterialTheme.typography.headlineSmall)
-                        if (state.plan().optBoolean("testMode")) TextButton(
-                            onClick = onPlan,
-                            enabled = !busy,
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(if (hasPlus) "PlantAI Плюс" else "${plants.size} из $FreePlantLimit бесплатно")
-                        } else Muted("Растений: ${plants.size} из ${if (hasPlus) 100 else FreePlantLimit}")
-                    }
-                }
-                items(plants.chunked(columns), key = { "plants-${it.first().string("id")}" }) { row ->
-                    val paired = row.size == 2
-                    Row(
-                        Modifier.fillMaxWidth().then(if (paired) Modifier.height(IntrinsicSize.Min) else Modifier),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        row.forEach { plant ->
-                            val id = plant.string("id")
-                            PlantCard(
-                                plant = plant,
-                                species = species[plant.string("speciesId")],
-                                nextTask = tasksByPlant[id]?.firstOrNull(),
-                                today = today,
-                                enabled = !busy,
-                                onClick = { onPlant(id) },
-                                modifier = if (paired) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxWidth(),
-                                wide = columns == 2 && !paired,
-                            )
-                        }
-                    }
-                }
-                item { PrimaryAction("Добавить растение", !busy, onAdd, Icons.Default.Add) }
-            }
-        }
-    }
-
-    val task = dueTasks.firstOrNull { it.id == selectedTaskId }
-    if (task != null) {
-        val plant = plantsById.getValue(task.plantId)
-        val name = plantName(plant, species[plant.string("speciesId")])
-        TaskSheet(
-            task, name, plant.string("room"), today, busy,
-            onClose = { selectedTaskId = null },
-            onComplete = { selectedTaskId = null; onComplete(task.id) },
-            onSnooze = { selectedTaskId = null; onSnooze(task.id) },
-        )
-    }
-}
-
-@Composable
-private fun EmptyGarden(enabled: Boolean, onAdd: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().padding(top = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(210.dp).background(colors.tertiaryContainer, CircleShape), Alignment.Center) {
-            Box(Modifier.size(148.dp).background(colors.background, CircleShape), Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    drawCircle(
-                        color = colors.primary,
-                        radius = size.minDimension / 2 - 2.dp.toPx(),
-                        style = Stroke(
-                            width = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
-                        ),
-                    )
-                }
-                CareMark(null, Modifier.size(68.dp))
-            }
-        }
-        Title("Здесь пока пусто", MaterialTheme.typography.headlineMedium, TextAlign.Center)
-        Text(
-            "Добавьте первое растение, чтобы получить советы и расписание ухода.",
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-        )
-        PrimaryAction("Добавить растение", enabled, onAdd, Icons.Default.Add)
-        Muted("Бесплатно до $FreePlantLimit растений")
-    }
-}
-
-@Composable
-private fun TaskCard(
+internal fun TaskCard(
     task: GardenTask,
     plant: JSONObject,
     species: JSONObject?,
@@ -379,6 +193,7 @@ private fun TaskCard(
 ) {
     val name = plantName(plant, species)
     val label = "${task.kind.action} «$name»"
+    val future = task.due != null && task.due > today
     SheetCard(padding = 10) {
         Row(
             Modifier.fillMaxWidth(),
@@ -392,91 +207,33 @@ private fun TaskCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MarkTile(task.kind, 36)
+                Botanical(plant.string("speciesId"), Modifier.size(51.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.titleSmall)
-                    Muted(
-                        listOfNotNull(
-                            plant.string("room").ifEmpty { null },
-                            task.due?.takeIf { it.isBefore(today) }?.let { dueText(it, today) },
-                        ).joinToString(" · "),
-                        small = true,
-                    )
+                    Text(label, style = MaterialTheme.typography.titleMedium)
+                    task.due?.let { Muted(dueText(it, today), small = true) }
                 }
             }
             SquareAction("Отложить: $label", !busy, open, filled = false) {
                 ClockMark(Modifier.size(22.dp), MaterialTheme.colorScheme.onSurface)
             }
-            IconAction(Icons.Default.Check, "Отметить выполненным: $label", !busy, true, complete)
+            IconAction(PlantIcons.Check, "Отметить выполненным: $label", !busy, true,
+                if (future) open else complete)
         }
     }
 }
 
 @Composable
-private fun PlantCard(
-    plant: JSONObject,
-    species: JSONObject?,
-    nextTask: GardenTask?,
-    today: LocalDate,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    wide: Boolean,
-) {
-    val name = plantName(plant, species)
-    val speciesLabel = species?.string("name").orEmpty()
-    val subtitle = if (name == speciesLabel) species?.string("latinName").orEmpty() else speciesLabel
-    val photo: @Composable (Modifier) -> Unit = { photoModifier ->
-        PlantPhoto(plant, species, photoModifier.clip(MaterialTheme.shapes.small))
-    }
-    val details: @Composable (Modifier) -> Unit = { detailsModifier ->
-        Column(detailsModifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
-            if (subtitle.isNotBlank()) {
-                Text(
-                    subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            nextTask?.due?.let { due ->
-                Tag(
-                    "${nextTask.kind.title} · ${dueText(due, today).replaceFirstChar { it.lowercase(Russian) }}",
-                    highlighted = !due.isAfter(today),
-                )
-            }
-        }
-    }
-    SheetCard(
-        modifier.clip(MaterialTheme.shapes.large)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Открыть карточку", onClick = onClick),
-        padding = 8,
-    ) {
-        if (wide) {
-            Row(
-                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                photo(Modifier.width(100.dp).height(104.dp))
-                details(Modifier.weight(1f).padding(vertical = 4.dp))
-            }
-        } else {
-            photo(Modifier.fillMaxWidth().height(120.dp))
-            details(Modifier.padding(vertical = 4.dp))
-        }
-    }
-}
-
-@Composable
-private fun TaskSheet(
+internal fun TaskSheet(
     task: GardenTask,
     name: String,
-    room: String,
     today: LocalDate,
     busy: Boolean,
     onClose: () -> Unit,
     onComplete: () -> Unit,
     onSnooze: () -> Unit,
+    onDry: () -> Unit,
 ) {
+    var confirmDry by remember(task.id) { mutableStateOf(false) }
     GardenSheet(onClose) {
         Row(
             Modifier.fillMaxWidth(),
@@ -485,13 +242,33 @@ private fun TaskSheet(
         ) {
             MarkTile(task.kind, 52, highlighted = true)
             Column(Modifier.weight(1f)) {
-                Title("${task.kind.action} «$name»", MaterialTheme.typography.headlineSmall)
-                Muted(listOfNotNull(task.due?.let { dueText(it, today) }, room.ifEmpty { null }).joinToString(" · "))
+                Title(if (task.kind == CareKind.Water) name else "${task.kind.action} «$name»", MaterialTheme.typography.headlineSmall)
+                task.due?.let { Muted(dueText(it, today)) }
             }
-            IconAction(Icons.Default.Close, "Закрыть задачу", onClick = onClose)
+            IconAction(PlantIcons.Close, "Закрыть задачу", onClick = onClose)
         }
-        PrimaryAction("Отметить выполненной", !busy, onComplete, Icons.Default.Check)
-        SecondaryAction("Отложить на день", !busy, onSnooze)
+        val future = task.due != null && task.due > today
+        if (confirmDry && task.canReportDry) {
+            Title("Уже полили растение?", MaterialTheme.typography.titleLarge)
+            Muted("Запишем полив на сегодня и отметим, что грунт высох раньше срока. Если ещё не поливали, вернитесь к задаче.")
+            PrimaryAction("Да, полив выполнен", !busy, onDry, PlantIcons.Check)
+            SecondaryAction("Назад", !busy, { confirmDry = false })
+        } else {
+            val water = task.kind == CareKind.Water
+            if (water && future && task.canReportDry) {
+                val repeat = task.lastMoisture == "dry"
+                Title("Проверка грунта", MaterialTheme.typography.titleLarge)
+                Muted("Если грунт уже просох и вы полили растение, отметьте ранний полив.")
+                PrimaryAction("Грунт высох раньше", !busy, { confirmDry = true })
+                Muted(if (repeat) "Уже есть одна такая отметка. После второй предложим изменить интервал."
+                    else "После двух таких отметок в разные дни предложим изменить интервал.", small = true)
+                SecondaryAction("Просто отметить полив", !busy, onComplete, PlantIcons.Check)
+            } else {
+                if (future) Muted("Если выполнить задачу раньше, следующий срок рассчитается от сегодняшнего дня.")
+                PrimaryAction(if (future) "Выполнено сегодня" else "Отметить выполненной", !busy, onComplete, PlantIcons.Check)
+            }
+            SecondaryAction("Отложить на день", !busy, onSnooze)
+        }
     }
 }
 
@@ -501,6 +278,8 @@ fun PlantScreen(
     catalog: JSONObject,
     plantId: String,
     busy: Boolean,
+    care: Boolean,
+    onCare: () -> Unit,
     onBack: () -> Unit,
     onDiagnose: () -> Unit,
     onQuestions: () -> Unit,
@@ -519,48 +298,80 @@ fun PlantScreen(
     val species = catalog.species()[plant.string("speciesId")]
     val name = plantName(plant, species)
     val today = state.today()
-    val cold = state.coldSeason(catalog, today)
     val tasks = state.tasks().filter { it.plantId == plantId }.associateBy { it.kind }
     val colors = MaterialTheme.colorScheme
     var showCare by rememberSaveable(plantId) { mutableStateOf(false) }
     var scheduleKind by rememberSaveable(plantId) { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable(plantId) { mutableStateOf(false) }
 
-    GardenPage(horizontalPadding = 0, topPadding = 0) {
-        Box(Modifier.fillMaxWidth().height(216.dp)) {
-            PlantPhoto(
-                plant, species, Modifier.fillMaxSize(),
-                describe = true,
-            )
-            Box(Modifier.align(Alignment.TopStart).padding(16.dp)) { BackAction(onBack) }
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Title(name)
-                Muted(
-                    listOf(species?.string("name").orEmpty(), plant.string("room"))
-                        .filter { it.isNotEmpty() }.distinct().joinToString(" · "),
-                )
-                Muted(species?.string("latinName").orEmpty(), small = true)
-                plantDate(plant.string("createdAt"))?.let {
-                    Muted("Добавлено ${it.format(DateWithYear)}", small = true)
+    key(care, plantId) {
+        GardenPage(topPadding = 12) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BackAction(onBack)
+                Column(Modifier.weight(1f).padding(horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Title(if (care) "Уход" else name, MaterialTheme.typography.headlineMedium, TextAlign.Center)
+                    val subtitle = if (care) name else if (name == species?.string("name"))
+                        species.string("latinName") else species?.string("name").orEmpty()
+                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                 }
+                if (care) Box(Modifier.size(48.dp)) else IconAction(PlantIcons.Delete, "Удалить растение", !busy) { confirmDelete = true }
             }
-            if (species != null) SecondaryAction("Задать вопрос", !busy, onQuestions)
-            val winterTip = species?.optJSONObject("care")?.string("winter").orEmpty()
-            if (cold && winterTip.isNotEmpty()) Banner("Уход в холодный сезон", detail = winterTip)
-
-            Title("Уход", MaterialTheme.typography.headlineSmall)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!care) {
+                SheetCard(padding = 14) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MarkTile(CareKind.Light, 44, highlighted = true)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Освещение", style = MaterialTheme.typography.titleMedium)
+                            Muted(careText(species, CareKind.Light).ifEmpty { "Нет данных об освещении" })
+                        }
+                    }
+                }
+                Showpiece(plant.string("speciesId"), Modifier.fillMaxWidth().aspectRatio(1.20f), name)
+                if (plant.string("photoBase64").isNotEmpty()) {
+                    var expanded by rememberSaveable(plantId) { mutableStateOf(false) }
+                    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                        Row(Modifier.glass(CircleShape)
+                            .clickable(role = Role.Button) { expanded = !expanded }
+                            .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(PlantIcons.Photo, null, Modifier.size(21.dp), tint = colors.primary)
+                            Text(if (expanded) "Скрыть фото" else "Моё фото", style = MaterialTheme.typography.labelLarge)
+                            Icon(if (expanded) PlantIcons.Up else PlantIcons.Down, null,
+                                Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (expanded) PlantPhoto(plant, species, Modifier.fillMaxWidth().aspectRatio(1.34f)
+                        .clip(MaterialTheme.shapes.extraLarge), describe = true)
+                }
+                val water = tasks[CareKind.Water]?.due
+                Surface(onClick = onCare, modifier = Modifier.fillMaxWidth().sapphire(), color = Color.Transparent, contentColor = Color.White, shape = CircleShape) {
+                    Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CareMark(CareKind.Water, Modifier.size(26.dp), colors.onPrimary)
+                        Column(Modifier.weight(1f)) {
+                            Text("Уход", style = MaterialTheme.typography.titleLarge)
+                            Text(water?.let { wateringDue(it, today) } ?: "Советы и расписание",
+                                style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        }
+                        Icon(PlantIcons.Next, null)
+                    }
+                }
+                SheetCard(padding = 4) {
+                    SettingsRow("Здоровье", "Диагностика по фото и симптомы", PlantIcons.Heart, !busy, onClick = onDiagnose)
+                    if (species != null) {
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        SettingsRow("Задать вопрос", "", PlantIcons.Chat, !busy, onClick = onQuestions)
+                    }
+                }
+            } else {
                 CareKind.entries.forEach { kind ->
                     val task = tasks[kind]
                     val summary = when {
                         task?.due != null && kind == CareKind.Water -> wateringDue(task.due, today)
-                        task?.due != null -> dueText(task.due, today)
-                        kind == CareKind.Feed && cold -> "Сезонная пауза"
+                        task?.due != null -> dueText(task.due, today) + ", интервал " + dayCount(task.interval)
                         else -> careText(species, kind).ifEmpty { "Совет пока недоступен" }
                     }
                     val action: (() -> Unit)? = when {
@@ -571,29 +382,6 @@ fun PlantScreen(
                     CareCard(kind, summary, !busy, action)
                 }
             }
-
-            if (tasks.isNotEmpty()) {
-                SheetCard(padding = 4) {
-                    tasks.values.forEach { task ->
-                        SettingsRow(
-                            label = "Интервал · ${task.kind.title.lowercase(Russian)}",
-                            value = task.interval.takeIf { it > 0 }?.let(::dayCount).orEmpty(),
-                            icon = Icons.Default.Edit,
-                            enabled = !busy,
-                            onClick = { scheduleKind = task.kind.key },
-                        )
-                    }
-                }
-            }
-            PrimaryAction("Диагностика по фото", !busy, onDiagnose, Icons.Default.Search)
-            TextButton(
-                onClick = { confirmDelete = true },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = colors.error)
-                Text("Удалить растение", Modifier.padding(start = 8.dp), color = colors.error)
-            }
         }
     }
 
@@ -603,7 +391,6 @@ fun PlantScreen(
             species = species,
             task = tasks[CareKind.Water],
             today = today,
-            cold = cold,
             busy = busy,
             onClose = { showCare = false },
             onSchedule = { showCare = false; scheduleKind = CareKind.Water.key },
@@ -612,7 +399,7 @@ fun PlantScreen(
     val scheduleTask = tasks.values.firstOrNull { it.kind.key == scheduleKind }
     if (scheduleTask != null) {
         ScheduleSheet(
-            name, species, scheduleTask, today, cold, busy,
+            name, species, scheduleTask, today, busy,
             onClose = { scheduleKind = null },
             onSave = { days -> scheduleKind = null; onInterval(scheduleTask.id, days) },
         )
@@ -630,7 +417,7 @@ fun PlantScreen(
 }
 
 private fun wateringDue(due: LocalDate, today: LocalDate): String =
-    "Проверка грунта · ${dueText(due, today).replaceFirstChar { it.lowercase(Russian) }}"
+    if (due < today) "Пора проверить грунт" else "Проверить грунт ${dueText(due, today).replaceFirstChar { it.lowercase(Russian) }}"
 
 @Composable
 private fun CareCard(kind: CareKind, summary: String, enabled: Boolean, onClick: (() -> Unit)?) {
@@ -643,7 +430,7 @@ private fun CareCard(kind: CareKind, summary: String, enabled: Boolean, onClick:
             onClickLabel = if (watering) "Открыть советы по поливу" else "Настроить расписание",
         )
         .heightIn(min = 48.dp)
-    SheetCard(actionModifier, padding = 12, container = if (watering) colors.secondaryContainer else colors.surface) {
+    SheetCard(actionModifier, padding = 16, container = if (watering) colors.secondaryContainer else colors.surface) {
         Row(
             Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -655,7 +442,7 @@ private fun CareCard(kind: CareKind, summary: String, enabled: Boolean, onClick:
             }
             if (onClick != null) {
                 Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                    PlantIcons.Next, contentDescription = null,
                     modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant,
                 )
             }
@@ -686,15 +473,10 @@ private fun WateringSheet(
     species: JSONObject?,
     task: GardenTask?,
     today: LocalDate,
-    cold: Boolean,
     busy: Boolean,
     onClose: () -> Unit,
     onSchedule: () -> Unit,
 ) {
-    val schedule = species?.optJSONObject("schedule")
-    val warmDays = schedule?.optInt("waterDays") ?: 0
-    val coldDays = schedule?.optInt("winterWaterDays") ?: 0
-    val winterTip = species?.optJSONObject("care")?.string("winter").orEmpty()
     val source = species?.string("source").orEmpty()
     val sourceHost = runCatching { URI(source) }.getOrNull()?.takeIf { it.scheme == "https" }?.host
     val uriHandler = LocalUriHandler.current
@@ -705,12 +487,7 @@ private fun WateringSheet(
         SheetCard(container = MaterialTheme.colorScheme.background) {
             Title("Как часто", MaterialTheme.typography.titleLarge)
             task?.interval?.takeIf { it > 0 }?.let { WateringInterval("Текущий интервал", it) }
-            if (coldDays > 0) WateringInterval("Холодный сезон", coldDays)
-            if (warmDays > 0) WateringInterval("Тёплый сезон", warmDays)
-            if (task == null && warmDays <= 0 && coldDays <= 0) {
-                Muted("Интервал пока не задан")
-            }
-            if (cold) Muted(winterTip)
+            if (task == null) Muted("Интервал пока не задан")
         }
         SheetCard(container = MaterialTheme.colorScheme.background) {
             Title("Как поливать", MaterialTheme.typography.titleLarge)
@@ -721,7 +498,7 @@ private fun WateringSheet(
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(vertical = 8.dp),
                     onClick = { runCatching { uriHandler.openUri(source) } },
-                ) { Text("Источник · $sourceHost") }
+                ) { Text("Источник — $sourceHost") }
             }
         }
         if (task != null) SecondaryAction("Настроить расписание", !busy, onSchedule)
@@ -737,19 +514,10 @@ private fun ScheduleSheet(
     species: JSONObject?,
     task: GardenTask,
     today: LocalDate,
-    cold: Boolean,
     busy: Boolean,
     onClose: () -> Unit,
     onSave: (Int) -> Unit,
 ) {
-    val schedule = species?.optJSONObject("schedule")
-    val scheduleKey = when (task.kind) {
-        CareKind.Water -> if (cold) "winterWaterDays" else "waterDays"
-        CareKind.Feed -> if (cold) "winterFeedDays" else "feedDays"
-        CareKind.Repot -> "repotDays"
-        CareKind.Light -> ""
-    }
-    val recommended = schedule?.optInt(scheduleKey)?.takeIf { it in MinIntervalDays..MaxIntervalDays }
     var interval by rememberSaveable(task.id, task.interval) { mutableStateOf(task.interval.toString()) }
     val days = interval.toIntOrNull()
     val valid = days != null && days in MinIntervalDays..MaxIntervalDays
@@ -764,10 +532,10 @@ private fun ScheduleSheet(
                 MarkTile(task.kind, 44)
                 Column(Modifier.weight(1f)) {
                     Title(task.kind.title, MaterialTheme.typography.titleMedium)
-                    task.due?.let { Muted("Ближайшая задача · ${dueText(it, today).lowercase(Russian)}") }
+                    task.due?.let { Muted("Ближайшая задача — ${dueText(it, today).lowercase(Russian)}") }
                 }
             }
-            OutlinedTextField(
+            GlassField(
                 value = interval,
                 onValueChange = { candidate ->
                     if (candidate.length <= MaxIntervalDays.toString().length &&
@@ -779,7 +547,7 @@ private fun ScheduleSheet(
                 supportingText = {
                     Text(
                         if (!valid) "Введите число от $MinIntervalDays до $MaxIntervalDays."
-                        else "Текущий интервал · ${dayCount(task.interval)}",
+                        else "Текущий интервал — ${dayCount(task.interval)}",
                     )
                 },
                 isError = !valid,
@@ -790,22 +558,20 @@ private fun ScheduleSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SquareAction(
                     "Уменьшить интервал на день",
-                    !busy && valid && days != null && days > MinIntervalDays,
+                    !busy && valid && days > MinIntervalDays,
                     { interval = ((days ?: MinIntervalDays) - 1).toString() },
                     filled = false,
                 ) { Text("−", style = MaterialTheme.typography.headlineMedium) }
                 IconAction(
-                    Icons.Default.Add, "Увеличить интервал на день",
-                    !busy && valid && days != null && days < MaxIntervalDays,
+                    PlantIcons.Add, "Увеличить интервал на день",
+                    !busy && valid && days < MaxIntervalDays,
                     onClick = { interval = ((days ?: MaxIntervalDays) + 1).toString() },
                 )
             }
-            if (recommended != null) {
-                TextButton(
-                    onClick = { interval = recommended.toString() },
-                    enabled = !busy && recommended != days,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Рекомендованный интервал · ${dayCount(recommended)}") }
+            if (task.recommended != null) {
+                TextButton(onClick = { interval = task.recommended.toString() }, enabled = !busy && task.recommended != days) {
+                    Text("Рекомендованный интервал — ${dayCount(task.recommended)}")
+                }
             }
             Muted(careText(species, task.kind))
         }
@@ -816,23 +582,19 @@ private fun ScheduleSheet(
 @Composable
 fun ProfileScreen(
     state: JSONObject,
-    catalog: JSONObject,
     busy: Boolean,
     onReminders: () -> Unit,
     onPlan: () -> Unit,
     onLogout: () -> Unit,
-    onDeleteAccount: () -> Unit,
-    onCity: (String, String) -> Unit,
+    requestDeletionCode: suspend () -> String,
+    onDeleteAccount: suspend (String) -> Unit,
 ) {
     val profile = state.profile()
     val plan = state.plan()
     val hasPlus = plan.optBoolean("active")
     val email = profile.string("email")
-    val city = profile.string("city")
-    val timeZone = profile.string("timeZone")
     val total = state.plants().size
     val colors = MaterialTheme.colorScheme
-    var chooseCity by rememberSaveable { mutableStateOf(false) }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var showSources by rememberSaveable { mutableStateOf(false) }
@@ -843,14 +605,14 @@ fun ProfileScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
-                Modifier.size(56.dp).background(colors.tertiaryContainer, CircleShape)
+                Modifier.size(56.dp).sapphire()
                     .clearAndSetSemantics {},
                 Alignment.Center,
             ) {
                 Text(
                     email.take(1).uppercase(Russian).ifEmpty { "P" },
                     style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onTertiaryContainer,
+                    color = Color.White,
                 )
             }
             Column(Modifier.weight(1f)) {
@@ -860,11 +622,10 @@ fun ProfileScreen(
         }
 
         SheetCard {
-            Title(if (hasPlus) "PlantAI Плюс" else "Бесплатный тариф", MaterialTheme.typography.titleLarge)
             if (hasPlus) {
-                Tag("До 100 растений", highlighted = true)
+                PlusHeading("До 100 растений")
             } else {
-                Tag("До $FreePlantLimit растений")
+                Title("Бесплатный тариф", MaterialTheme.typography.titleLarge)
                 val used = total.toFloat().coerceIn(0f, FreePlantLimit.toFloat())
                 val description = "$total из $FreePlantLimit растений"
                 Muted(description)
@@ -883,65 +644,32 @@ fun ProfileScreen(
                 }
             }
             if (plan.optBoolean("testMode")) {
-                SecondaryAction(if (hasPlus) "Управлять тестовым тарифом" else "О тестовом Плюсе", !busy, onPlan)
+                SecondaryAction(if (hasPlus) "Управлять подпиской" else "О PlantAI Плюс", !busy, onPlan)
             }
         }
 
         SheetCard(padding = 0) {
-            SettingsRow("Город", city.ifEmpty { "Выбрать" }, Icons.Default.LocationOn, !busy) {
-                chooseCity = true
-            }
-            HorizontalDivider(Modifier.padding(horizontal = 14.dp))
             SettingsRow(
                 "Напоминания",
                 if (profile.optBoolean("remindersEnabled")) profile.string("reminderTime") else "Выключены",
-                Icons.Default.Notifications,
+                PlantIcons.Bell,
                 !busy,
-                onReminders,
+                onClick = onReminders,
             )
-            if (plan.optBoolean("testMode")) {
-                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                SettingsRow("Тестовый тариф", if (hasPlus) "Плюс" else "Бесплатный", Icons.Default.Star, !busy, onPlan)
-            }
             HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-            SettingsRow("Источники каталога", "", Icons.Default.Info, true) { showSources = true }
+            SettingsRow("Источники каталога", "", PlantIcons.Info, true) { showSources = true }
         }
-        TextButton(
-            onClick = { confirmLogout = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("Выйти", color = colors.error) }
-        TextButton(
-            onClick = { confirmDelete = true }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("Удалить аккаунт", color = colors.error) }
+        SheetCard(padding = 0) {
+            SettingsRow("Выйти", "", PlantIcons.Exit, !busy) { confirmLogout = true }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SettingsRow("Удалить аккаунт", "", PlantIcons.Delete, !busy, destructive = true) { confirmDelete = true }
+        }
     }
 
-    if (chooseCity) {
-        GardenSheet({ chooseCity = false }) {
-            SheetTitle("Город", { chooseCity = false })
-            Muted("Город определяет местное время напоминаний и сезонные советы.")
-            val cities = catalog.children("cities")
-                .map { it.string("name") to it.string("timeZone") }
-                .filter { (name, zone) -> name.isNotEmpty() && zone.isNotEmpty() }
-                .sortedWith(compareBy(java.text.Collator.getInstance(Russian)) { it.first })
-            if (cities.isEmpty()) Muted("Список городов недоступен.")
-            cities.forEach { (name, zone) ->
-                val current = name == city && zone == timeZone
-                Button(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    enabled = !busy && !current,
-                    onClick = { chooseCity = false; onCity(name, zone) },
-                ) {
-                    Text(if (current) "$name · текущий город" else name)
-                }
-            }
-        }
-    }
     if (confirmLogout) {
         ConfirmAction(
             "Выйти из профиля?",
-            "Для повторного входа понадобится код из письма.",
+            "Копия сада будет удалена с устройства. Без сети завершим сеанс на сервере при следующем подключении в приложении.",
             "Выйти",
             busy,
             onClose = { confirmLogout = false },
@@ -950,13 +678,7 @@ fun ProfileScreen(
     }
     if (showSources) SourcesSheet { showSources = false }
     if (confirmDelete) {
-        ConfirmAction(
-            "Удалить аккаунт?",
-            "Все ваши растения, фотографии и задачи будут удалены с сервера. Восстановить их будет невозможно.",
-            "Удалить аккаунт", busy,
-            onClose = { confirmDelete = false },
-            onConfirm = { confirmDelete = false; onDeleteAccount() },
-        )
+        DeleteAccountSheet(email, requestDeletionCode, onDeleteAccount) { confirmDelete = false }
     }
 }
 
@@ -1035,7 +757,7 @@ fun ReminderScreen(
     busy: Boolean,
     notificationsAllowed: Boolean,
     onBack: () -> Unit,
-    onSave: (String, Boolean) -> Unit,
+    onSave: (String, Boolean, List<String>) -> Unit,
 ) {
     val profile = state.profile()
     val initialTime = runCatching { LocalTime.parse(profile.string("reminderTime")) }
@@ -1043,6 +765,8 @@ fun ReminderScreen(
     val initialEnabled = profile.optBoolean("remindersEnabled")
     var time by rememberSaveable(initialTime) { mutableStateOf(initialTime) }
     var enabled by rememberSaveable(initialEnabled) { mutableStateOf(initialEnabled) }
+    val initialTypes = profile.selectedReminders()
+    var types by rememberSaveable(initialTypes) { mutableStateOf<List<String>>(initialTypes) }
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -1058,16 +782,11 @@ fun ReminderScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Присылать напоминания", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Switch(checked = enabled, onCheckedChange = null, enabled = !busy)
+                GlassSwitch(enabled)
             }
             HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-            SettingsRow("Время", time, Icons.Default.Edit, !busy && enabled) { pickingTime = true }
+            SettingsRow("Время", time, PlantIcons.Edit, !busy && enabled) { pickingTime = true }
         }
-        val city = profile.string("city")
-        Muted(
-            if (city.isEmpty()) "Время указано в часовом поясе вашего города."
-            else "Местное время · $city",
-        )
         if (enabled) {
             if (!notificationsAllowed) {
                 Banner("Android блокирует уведомления", "Разрешите их для PlantAI.")
@@ -1077,19 +796,26 @@ fun ReminderScreen(
                 })
             }
             Title("О чём напоминать", MaterialTheme.typography.titleLarge)
-            SheetCard {
-                listOf(CareKind.Water, CareKind.Feed, CareKind.Repot).forEach { kind ->
-                    Row(
+            SheetCard(padding = 0) {
+                listOf(CareKind.Water, CareKind.Feed, CareKind.Repot).forEachIndexed { index, kind ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    val selected = kind.key in types
+                    Row(Modifier.fillMaxWidth().toggleable(selected, enabled = !busy, role = Role.Switch) { checked ->
+                        types = if (checked) types + kind.key else types - kind.key
+                    }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                        verticalAlignment = Alignment.CenterVertically) {
                         MarkTile(kind, 36)
-                        Text(kind.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(kind.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        GlassSwitch(selected)
                     }
                 }
             }
+            if (types.isEmpty()) Muted("Выберите хотя бы один вид ухода или отключите напоминания.")
         }
-        PrimaryAction("Сохранить", !busy, { onSave(time, enabled) })
+        PrimaryAction("Сохранить", !busy && (!enabled || types.isNotEmpty()), {
+            onSave(time, enabled, types.ifEmpty { initialTypes })
+        })
     }
     if (pickingTime) {
         DisposableEffect(context) {
@@ -1132,13 +858,15 @@ fun PlanScreen(
         if (active) {
             Title("Тестовая подписка")
             SheetCard {
-                Title("PlantAI Плюс", MaterialTheme.typography.headlineSmall)
-                Tag(if (autoRenew) "Активна · автопродление включено" else "Активна · автопродление выключено", true)
-                Muted("Тестовый доступ без списаний.")
+                PlusHeading(if (autoRenew) "Активна, автопродление включено" else "Активна, автопродление выключено")
+                HorizontalDivider()
                 if (end != null) {
-                    HorizontalDivider()
-                    Muted("Доступ до $end")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(PlantIcons.Calendar, null, Modifier.size(20.dp), tint = colors.primary)
+                        Text("Доступ до $end", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
+                Muted("Тестовый доступ без списаний.")
             }
             if (autoRenew) {
                 SecondaryAction("Отменить автопродление", !busy, { confirmCancel = true })
@@ -1146,9 +874,8 @@ fun PlanScreen(
                 PrimaryAction("Включить автопродление", !busy, onStart)
             }
         } else {
-            SheetCard(container = colors.tertiaryContainer) {
-                Icon(Icons.Default.Star, null, Modifier.size(32.dp), tint = colors.onTertiaryContainer)
-                Title("PlantAI Плюс")
+            SheetCard {
+                PlusHeading("До 100 растений")
                 Text(
                     "Сейчас у вас ${state.plants().size} из $FreePlantLimit бесплатных растений.",
                     style = MaterialTheme.typography.bodyLarge,
@@ -1156,12 +883,12 @@ fun PlanScreen(
             }
             SheetCard {
                 PlanBenefit(
-                    Icons.Default.Add,
+                    PlantIcons.Add,
                     "До 100 растений",
                     "Добавляйте растения и получайте расписание ухода для каждого.",
                 )
                 HorizontalDivider()
-                PlanBenefit(Icons.Default.Search, "Диагностика по фото", "Увеличенный дневной лимит анализа.")
+                PlanBenefit(PlantIcons.Search, "Диагностика по фото", "Увеличенный дневной лимит анализа.")
             }
             SheetCard {
                 Muted("Тестовый тариф подключается бесплатно. Банковская карта не требуется.")
@@ -1204,13 +931,13 @@ private fun PlanBenefit(icon: ImageVector, label: String, detail: String) {
 }
 
 @Composable
-private fun GardenPage(
+internal fun GardenPage(
     horizontalPadding: Int = 20,
     topPadding: Int = 20,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -1223,7 +950,7 @@ private fun GardenPage(
 }
 
 @Composable
-private fun GardenSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun GardenSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     GardenModal(onClose) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -1240,20 +967,20 @@ private fun GardenModal(onClose: () -> Unit, content: @Composable ColumnScope.()
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = Color(0xFFF2F7FF),
         scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
         content = content,
     )
 }
 
 @Composable
-private fun SheetCard(
+internal fun SheetCard(
     modifier: Modifier = Modifier,
     padding: Int = 16,
     container: Color = MaterialTheme.colorScheme.surface,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = container) {
+    Surface(modifier.fillMaxWidth().glass(MaterialTheme.shapes.large, container), shape = MaterialTheme.shapes.large, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(
             Modifier.padding(padding.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1263,7 +990,7 @@ private fun SheetCard(
 }
 
 @Composable
-private fun Title(
+internal fun Title(
     label: String,
     style: TextStyle = MaterialTheme.typography.headlineLarge,
     align: TextAlign? = null,
@@ -1272,7 +999,7 @@ private fun Title(
 }
 
 @Composable
-private fun Muted(label: String, small: Boolean = false) {
+internal fun Muted(label: String, small: Boolean = false) {
     if (label.isNotBlank()) {
         Text(
             label,
@@ -1283,7 +1010,7 @@ private fun Muted(label: String, small: Boolean = false) {
 }
 
 @Composable
-private fun Banner(label: String, detail: String = "", announce: Boolean = false) {
+internal fun Banner(label: String, detail: String = "", announce: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = colors.tertiaryContainer) {
@@ -1292,7 +1019,7 @@ private fun Banner(label: String, detail: String = "", announce: Boolean = false
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Info, contentDescription = null)
+            Icon(PlantIcons.Info, contentDescription = null)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.titleSmall)
                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall)
@@ -1302,23 +1029,28 @@ private fun Banner(label: String, detail: String = "", announce: Boolean = false
 }
 
 @Composable
-private fun Tag(label: String, highlighted: Boolean = false) {
+private fun PlusHeading(detail: String) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) colors.tertiaryContainer else colors.primaryContainer,
-    ) {
-        Text(label, Modifier.padding(horizontal = 9.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(48.dp).sapphire(), Alignment.Center) {
+            Icon(PlantIcons.Plus, null, Modifier.size(26.dp), tint = Color.White)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Title("PlantAI Плюс", MaterialTheme.typography.headlineSmall)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
+        }
     }
 }
 
 @Composable
-private fun PrimaryAction(label: String, enabled: Boolean, onClick: () -> Unit, icon: ImageVector? = null) {
+internal fun PrimaryAction(label: String, enabled: Boolean, onClick: () -> Unit, icon: ImageVector? = null) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).sapphire(enabled),
+        shape = CircleShape,
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor=Color.Transparent),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.padding(end = 8.dp))
@@ -1327,14 +1059,16 @@ private fun PrimaryAction(label: String, enabled: Boolean, onClick: () -> Unit, 
 }
 
 @Composable
-private fun SecondaryAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun SecondaryAction(label: String, enabled: Boolean, onClick: () -> Unit, icon: ImageVector? = null) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(CircleShape),
+        shape = CircleShape,
+        border = null,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
+        if (icon != null) Icon(icon, null, Modifier.padding(end = 8.dp))
         Text(label, textAlign = TextAlign.Center)
     }
 }
@@ -1350,13 +1084,13 @@ private fun SquareAction(
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(48.dp).semantics {
+        modifier = Modifier.size(48.dp).then(if (filled && enabled) Modifier.sapphire() else Modifier.glass(CircleShape)).semantics {
             role = Role.Button
             contentDescription = label
         },
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
-        color = if (filled && enabled) colors.primary else colors.surfaceVariant,
+        shape = CircleShape,
+        color = Color.Transparent,
         contentColor = if (filled && enabled) colors.onPrimary else colors.onSurface,
     ) {
         Box(Modifier.clearAndSetSemantics {}, Alignment.Center) { content() }
@@ -1364,7 +1098,7 @@ private fun SquareAction(
 }
 
 @Composable
-private fun IconAction(
+internal fun IconAction(
     icon: ImageVector,
     label: String,
     enabled: Boolean = true,
@@ -1375,24 +1109,24 @@ private fun IconAction(
 }
 
 @Composable
-private fun BackAction(onBack: () -> Unit) {
-    IconAction(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onClick = onBack)
+internal fun BackAction(onBack: () -> Unit) {
+    IconAction(PlantIcons.Back, "Назад", onClick = onBack)
 }
 
 @Composable
-private fun SheetTitle(label: String, onClose: () -> Unit) {
+internal fun SheetTitle(label: String, onClose: () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) { Title(label, MaterialTheme.typography.headlineMedium) }
-        IconAction(Icons.Default.Close, "Закрыть", onClick = onClose)
+        IconAction(PlantIcons.Close, "Закрыть", onClick = onClose)
     }
 }
 
 @Composable
-private fun SettingsRow(label: String, value: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+private fun SettingsRow(label: String, value: String, icon: ImageVector, enabled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -1400,19 +1134,22 @@ private fun SettingsRow(label: String, value: String, icon: ImageVector, enabled
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(34.dp).background(colors.primaryContainer, MaterialTheme.shapes.extraSmall), Alignment.Center) {
-            Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
+        Box(Modifier.size(36.dp).background(
+            if (destructive) colors.error.copy(alpha = .09f) else colors.primaryContainer, CircleShape), Alignment.Center) {
+            Icon(icon, contentDescription = null, Modifier.size(20.dp),
+                tint = if (destructive) colors.error else colors.primary)
         }
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(label, style = MaterialTheme.typography.titleMedium,
+                color = if (destructive) colors.error else colors.onSurface)
             Muted(value)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariant)
+        Icon(PlantIcons.Next, contentDescription = null, tint = colors.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ConfirmAction(
+internal fun ConfirmAction(
     title: String,
     description: String,
     action: String,
@@ -1438,7 +1175,7 @@ private fun ConfirmAction(
 private data class GardenPhoto(val bitmap: Bitmap, val personal: Boolean)
 
 @Composable
-private fun PlantPhoto(
+internal fun PlantPhoto(
     plant: JSONObject,
     species: JSONObject?,
     modifier: Modifier,
@@ -1461,7 +1198,7 @@ private fun PlantPhoto(
             val alt = when {
                 !describe -> null
                 loaded.personal -> "Фото растения «${plantName(plant, species)}»"
-                else -> "Каталожное фото · ${plantName(JSONObject(), species)}"
+                else -> "Каталожное фото — ${plantName(JSONObject(), species)}"
             }
             Image(loaded.bitmap.asImageBitmap(), alt, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
@@ -1498,19 +1235,15 @@ private fun decodePhoto(decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
 @Composable
 private fun MarkTile(kind: CareKind, size: Int, highlighted: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(size.dp).background(
-            if (highlighted) colors.tertiaryContainer else colors.primaryContainer,
-            MaterialTheme.shapes.small,
-        ),
-        Alignment.Center,
-    ) {
-        CareMark(kind, Modifier.size(22.dp), colors.onPrimaryContainer)
+    val accent = colors.primary
+    Box(Modifier.size(size.dp).background(accent.copy(alpha = if (highlighted) .13f else .08f), CircleShape),
+        Alignment.Center) {
+        CareMark(kind, Modifier.size(if (size >= 48) 28.dp else 22.dp), accent)
     }
 }
 
 @Composable
-private fun CareMark(kind: CareKind?, modifier: Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
+internal fun CareMark(kind: CareKind?, modifier: Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
     Canvas(modifier) {
         val stroke = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
